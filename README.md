@@ -62,12 +62,12 @@ graph TD
 A replay of the pipeline over invented data, with no network access:
 
 ```bash
-python -m http.server 8765 --bind 127.0.0.1 --directory demo
+python -m http.server 8765 --bind 127.0.0.1 --directory news-demo
 ```
 
-Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m demo.replay`. To run the tests, `python -m pytest -q`.
+Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m tools.replay`. To run the tests, `python -m pytest -q`.
 
-![Offline replay](./demo/preview.png)
+![Offline replay](./news-demo/preview.png)
 
 ## Limitations
 
@@ -130,7 +130,8 @@ The application will be available at `http://127.0.0.1:8000`.
 │   ├── css/            # Custom application styles
 │   ├── js/             # Frontend application logic
 │   └── index.html      # Main HTML entry point
-├── demo/               # Offline replay page and its generator
+├── news-demo/          # Offline replay page and preview
+├── tools/              # Replay data generator
 ├── tests/              # Pytest tests and synthetic RSS fixture
 ├── .gitignore
 ├── pyproject.toml

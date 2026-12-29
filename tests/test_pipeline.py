@@ -5,7 +5,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from demo import replay
+from tools import replay
 from src.core.config import LOCAL_LOGO
 from src.main import app
 from src.services import news_service as ns
@@ -154,4 +154,4 @@ def test_query_length_is_capped():
 
 def test_committed_replay_matches_pipeline():
     committed = Path(replay.OUTPUT).read_text(encoding="utf-8")
-    assert committed == replay.render(replay.build()), "run: python -m demo.replay"
+    assert committed == replay.render(replay.build()), "run: python -m tools.replay"
