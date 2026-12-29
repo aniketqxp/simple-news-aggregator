@@ -9,6 +9,8 @@ Feed is a high-performance news aggregation platform that delivers a consolidate
 
 ![Application UI Interface](./static/assets/screenshots/ui_main.png)
 
+*Screenshot from an earlier version: cards now show placeholder gradients instead of publisher images.*
+
 ## System Architecture
 
 The following diagram illustrates the data flow and system components:
@@ -27,7 +29,7 @@ graph TD
         direction TB
         RSS[/Google News RSS/] -->|Raw Items| DEC(googlenewsdecoder)
         DEC -->|Resolved Links| SCR(newspaper4k)
-        SCR -->|Metadata & Images| BE
+        SCR -->|Text Snippets| BE
     end
     
     BE -->|1. Triggers Fetch| RSS
@@ -36,11 +38,6 @@ graph TD
     BE -->|Enriched JSON| FE
     BE -->|Structured Context| MCP
     
-    subgraph "Asset Handling"
-        FE -.->|Image Request| PRX[/Image Proxy/]
-        PRX -.->|CORS-Safe Image| FE
-    end
-
     %% Styling
     style U fill:#2d3436,stroke:#000,color:#fff
     style AI fill:#2d3436,stroke:#000,color:#fff
@@ -50,16 +47,35 @@ graph TD
     style RSS fill:#fdcb6e,stroke:#000,color:#000
     style DEC fill:#e17055,stroke:#000,color:#fff
     style SCR fill:#d63031,stroke:#000,color:#fff
-    style PRX fill:#0984e3,stroke:#000,color:#fff
 ```
 
 ## Key Capabilities
 
-*   **Asynchronous Aggregation**: Headlines are retrieved and processed in parallel using Python's `concurrent.futures`, ensuring minimal latency even during heavy enrichment tasks.
-*   **Deep Metadata Extraction**: Leverages `newspaper4k` to perform forensic scraping of article pages, extracting hero images and relevant text snippets for a rich preview experience.
-*   **Smart URL Resolution**: Resolves obfuscated news redirect links into original publisher URLs in real-time, bypassing middleman tracking and improving link transparency.
-*   **Intelligent Image Proxying**: A built-in proxy service handles external image requests, overcoming CORS limitations and ensuring consistent asset availability across all publishers.
-*   **Dynamic UI Theming**: The frontend implements a color-extraction algorithm that adapts the application's visual theme based on the dominant palette of the featured news content.
+*   **Parallel Enrichment**: Items are decoded and extracted on up to five worker threads.
+*   **Deduplication with Attribution**: Stories are merged by normalised URL or headline before the result limit applies. Each merged publisher, link and date is kept in `also_reported_by`.
+*   **Text Extraction**: `newspaper4k` provides a short snippet per article. Only successful extractions are cached.
+*   **URL Resolution**: Google News redirect links are resolved to publisher URLs.
+*   **No Remote Images**: The API returns no publisher image URLs, and the former image proxy has been removed.
+
+## Offline Demo
+
+A replay of the pipeline over invented data, with no network access:
+
+```bash
+python -m http.server 8765 --bind 127.0.0.1 --directory demo
+```
+
+Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m demo.replay`. To run the tests, `python -m pytest -q`.
+
+![Offline replay](./demo/preview.png)
+
+## Limitations
+
+*   The main app page still loads Tailwind and fonts from public CDNs. Only the offline demo is self-contained.
+*   Extraction timeouts apply per socket operation, with no total deadline or response size cap. The Google News decoder library sets no timeout.
+*   Extraction does not check whether a publisher URL points at a private address.
+*   Reworded copies of a story stay separate unless their URLs match; unrelated stories with identical headlines are merged.
+*   Live security and performance have not been assessed.
 
 ## Getting Started
 
@@ -110,11 +126,12 @@ The application will be available at `http://127.0.0.1:8000`.
 │   ├── services/       # RSS fetching, URL decoding, and scraping logic
 │   └── main.py         # Application core and static file orchestration
 ├── static/
-│   ├── assets/         # UI screenshots and static assets
+│   ├── assets/         # UI screenshots and local placeholder art
 │   ├── css/            # Custom application styles
 │   ├── js/             # Frontend application logic
 │   └── index.html      # Main HTML entry point
-├── tests/              # Pytest-based integration tests
+├── demo/               # Offline replay page and its generator
+├── tests/              # Pytest tests and synthetic RSS fixture
 ├── .gitignore
 ├── pyproject.toml
 ├── requirements.txt

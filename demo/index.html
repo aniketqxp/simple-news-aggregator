@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>Feed: offline pipeline replay</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="badge">Synthetic data · offline replay</p>
+    <h1>One story, listed once, with every publisher credited</h1>
+    <p class="lede">A recorded run of the feed pipeline over an invented RSS file. The network calls were replaced by local fakes.</p>
+  </header>
+
+  <section aria-labelledby="replay-h">
+    <h2 id="replay-h">Replay</h2>
+    <div class="steps" role="group" aria-label="Replay step">
+      <button type="button" data-step="0" aria-pressed="true">1. Raw feed</button>
+      <button type="button" data-step="1" aria-pressed="false">2. Merge duplicates</button>
+      <button type="button" data-step="2" aria-pressed="false">3. Apply limit</button>
+      <button type="button" data-step="3" aria-pressed="false">4. Request again</button>
+    </div>
+    <p id="explain" aria-live="polite"></p>
+    <ol id="stories"></ol>
+  </section>
+
+  <section aria-labelledby="counts-h">
+    <h2 id="counts-h">Counts from this run</h2>
+    <dl id="counts"></dl>
+    <p class="note">A test regenerates this data and fails if the committed copy differs.</p>
+  </section>
+
+  <section aria-labelledby="arch-h">
+    <h2 id="arch-h">Architecture</h2>
+    <ol class="flow">
+      <li><b>RSS items</b><span>at most 50 examined</span></li>
+      <li><b>Dedup</b><span>normalised URL or headline</span></li>
+      <li><b>Decode link</b><span>5 worker threads</span></li>
+      <li><b>Extract text</b><span>locked cache, successes only</span></li>
+      <li><b>Dedup again</b><span>resolved URL, then backfill</span></li>
+      <li><b>JSON API</b><span>FastAPI, local placeholder art</span></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="limits-h">
+    <h2 id="limits-h">Limitations</h2>
+    <ul>
+      <li>Nothing here measures live security or performance. No live request was made.</li>
+      <li>Headline matching is exact after normalising. Reworded copies stay separate unless their URL matches, and unrelated stories with identical headlines are merged.</li>
+      <li>The extraction timeout is per socket operation. There is no total deadline or response size cap.</li>
+      <li>The Google News decoder library sets no timeout on its own request.</li>
+      <li>Extraction does not check whether a publisher URL points at a private address.</li>
+      <li>Remote images are off. The main app page still loads fonts and styling scripts from public CDNs; this demo page does not.</li>
+    </ul>
+  </section>
+</main>
+<script src="replay.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

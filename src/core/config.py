@@ -15,7 +15,7 @@ logger = logging.getLogger("feed")
 # Application Constants
 # ---------------------------------------------------------------------------
 APP_TITLE = "Feed — News Aggregator API"
-APP_DESCRIPTION = "Real-time news aggregation with article extraction and image proxying."
+APP_DESCRIPTION = "Real-time news aggregation with article extraction and deduplication."
 APP_VERSION = "1.0.0"
 
 REQUEST_TIMEOUT = 10  # seconds — for outbound HTTP requests
@@ -30,14 +30,9 @@ UA = (
 )
 
 # ---------------------------------------------------------------------------
-# Image Filtering
+# Feed Processing
 # ---------------------------------------------------------------------------
-IMAGE_BLOCKLIST = [
-    "spacer", "pixel", "blank", "tracking", "1x1",
-    "data:image", "logo_og", "default_og",
-]
+MAX_RSS_CANDIDATES = 50  # raw RSS items examined per request
 
-IMAGE_DOMAIN_BLOCKLIST = [
-    "news.google.com", "lh3.googleusercontent.com",
-    "fonts.gstatic.com", "www.google.com",
-]
+# Remote images are disabled; every story uses this bundled placeholder.
+LOCAL_LOGO = "/assets/publisher.svg"

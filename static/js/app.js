@@ -31,10 +31,6 @@ const MESH_FALLBACKS = [
     'radial-gradient(at 40% 20%, hsla(320,35%,45%,0.35) 0%, transparent 55%), radial-gradient(at 60% 80%, hsla(180,30%,40%,0.25) 0%, transparent 55%), linear-gradient(135deg, #221a22 0%, #1a2222 100%)',
 ];
 
-// Color Thief
-let colorThief;
-try { colorThief = new ColorThief(); } catch(e) { colorThief = null; }
-
 // ========== XSS SANITIZATION ==========
 function escapeHTML(str) {
     if (!str) return '';
@@ -220,9 +216,6 @@ function hideLoading() {
 async function fetchNews(forceRefresh = false) {
     currentTopicTitle.textContent = currentQuery || 'Top Stories';
     
-    const banner = document.getElementById('status-banner');
-    const bannerText = document.getElementById('status-banner-text');
-
     if (currentAbortController) {
         currentAbortController.abort();
         currentAbortController = null;
@@ -240,23 +233,12 @@ async function fetchNews(forceRefresh = false) {
     const fetchQuery = currentQuery;
     
     showLoading();
-    banner.classList.add('hidden');
-    
     try {
         const url = BASE_NEWS_URL.replace('{query}', encodeURIComponent(currentQuery));
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error('Network response was not ok');
         const items = await response.json();
         
-        // UI-level health check: if thumbnails are missing (likely rate-limited), surface the banner.
-        const hasThumbnails = items.filter(i => i.thumbnail && i.thumbnail.length > 0);
-        if (items.length > 0 && hasThumbnails.length < items.length / 2) {
-            banner.classList.remove('hidden');
-            bannerText.textContent = 'Image extraction is currently restricted by news providers or rate limits. Headlines and sources remain live.';
-        } else {
-            banner.classList.add('hidden');
-        }
-
         categoryData[normalizedQuery] = items;
         if (fetchQuery !== currentQuery) return;
         renderNews(items.slice(0, articleCount));
@@ -267,19 +249,6 @@ async function fetchNews(forceRefresh = false) {
     } finally {
         if (fetchQuery === currentQuery) hideLoading();
     }
-}
-
-// ========== COLOR THIEF ==========
-function applyColorThief(imgEl, cardEl) {
-    if (!colorThief || !imgEl.complete || imgEl.naturalWidth === 0) return;
-    try {
-        const [r, g, b] = colorThief.getColor(imgEl);
-        cardEl.style.borderTopColor = `rgba(${r},${g},${b},0.5)`;
-        cardEl.style.borderTopWidth = '2px';
-        cardEl.dataset.accentR = r;
-        cardEl.dataset.accentG = g;
-        cardEl.dataset.accentB = b;
-    } catch(e) { /* cross-origin — skip */ }
 }
 
 // ========== RENDER ==========
@@ -299,9 +268,9 @@ function renderNews(items) {
         const link = item.link || '#';
         const pubDate = item.pubDate || new Date().toISOString();
         const sourceName = item.source || '';
-        let imgSrc = item.thumbnail;
         const snippet = item.snippet;
         const logoSrc = item.logo;
+        const others = (item.also_reported_by || []).length;
         
         // Parse publisher from title
         let publisher = '';
@@ -314,19 +283,6 @@ function renderNews(items) {
         if (!publisher && sourceName) publisher = sourceName;
 
         const relativeTime = getRelativeTime(pubDate);
-        
-        // Enhance google proxy
-        if(imgSrc && imgSrc.includes('googleusercontent.com') && imgSrc.includes('-w') && imgSrc.includes('-h')) {
-            imgSrc = imgSrc.replace(/-w\d+-h\d+(-?)/, '-w800-h500$1');
-        }
-        
-        // Proxy route
-        let proxiedSrc = '';
-        const hasRealImage = imgSrc && imgSrc.startsWith('http');
-        if (hasRealImage) {
-            const encoded = btoa(imgSrc).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-            proxiedSrc = `/proxy-image?url=${encoded}`;
-        }
         
         const delay = index * 25;
         const meshBg = MESH_FALLBACKS[index % MESH_FALLBACKS.length];
@@ -341,35 +297,9 @@ function renderNews(items) {
         card.style.height = '340px';
         card.setAttribute('aria-label', escapeHTML(cleanTitle));
         
-        // Hover glow
-        card.addEventListener('mouseenter', function() {
-            const r = this.dataset.accentR, g = this.dataset.accentG, b = this.dataset.accentB;
-            if (r) {
-                this.style.boxShadow = `0 8px 40px rgba(${r},${g},${b},0.12), 0 0 0 1px rgba(${r},${g},${b},0.1)`;
-                this.style.borderColor = `rgba(${r},${g},${b},0.3)`;
-                this.style.borderTopColor = `rgba(${r},${g},${b},0.6)`;
-                this.style.borderTopWidth = '2px';
-            }
-        });
-        card.addEventListener('mouseleave', function() {
-            this.style.boxShadow = '';
-            const r = this.dataset.accentR;
-            if (r) {
-                this.style.borderColor = '#27272a';
-                this.style.borderTopColor = `rgba(${this.dataset.accentR},${this.dataset.accentG},${this.dataset.accentB},0.5)`;
-                this.style.borderTopWidth = '2px';
-            } else {
-                this.style.borderColor = '#27272a';
-            }
-            this.style.transform = '';
-        });
-        
         card.innerHTML = `
             <!-- Background (mesh gradient fallback is always present) -->
             <div style="position:absolute;inset:0;background:${meshBg};"></div>
-            
-            <!-- Hero Image (if available) -->
-            ${hasRealImage ? `<img src="${proxiedSrc}" alt="" crossorigin="anonymous" class="card-image" onerror="this.style.display='none';">` : ''}
             
             <!-- Gradient scrim -->
             <div class="card-scrim"></div>
@@ -380,7 +310,7 @@ function renderNews(items) {
                 <div class="flex items-center justify-between mb-1.5">
                     <div class="flex items-center space-x-1.5 min-w-0">
                         ${logoSrc ? `<img src="${escapeHTML(logoSrc)}" alt="" class="w-3.5 h-3.5 rounded-sm flex-shrink-0 opacity-80" onerror="this.style.display='none'">` : ''}
-                        <span class="text-[11px] text-zinc-400 font-medium truncate">${escapeHTML(publisher)}</span>
+                        <span class="text-[11px] text-zinc-400 font-medium truncate">${escapeHTML(publisher)}${others ? ` +${others} more` : ''}</span>
                     </div>
                     <span class="text-[10px] text-zinc-500 flex-shrink-0 ml-2 tabular-nums">${escapeHTML(relativeTime)}</span>
                 </div>
@@ -399,18 +329,6 @@ function renderNews(items) {
                 </div>` : ''}
             </div>
         `;
-        
-        // Color Thief after image loads
-        if (hasRealImage) {
-            const img = card.querySelector('.card-image');
-            if (img) {
-                if (img.complete && img.naturalWidth > 0) {
-                    applyColorThief(img, card);
-                } else {
-                    img.addEventListener('load', () => applyColorThief(img, card));
-                }
-            }
-        }
         
         newsGrid.appendChild(card);
     });
