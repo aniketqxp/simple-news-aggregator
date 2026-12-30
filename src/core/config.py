@@ -26,13 +26,12 @@ MAX_ARTICLE_BYTES = 1 * 1024 * 1024  # 1 MiB streaming cap for article HTML
 CACHE_EXPIRY_SECONDS = 1800  # 30 minutes
 MAX_CACHE_ENTRIES = 500  # cap to prevent unbounded memory growth
 
-# Fail-closed defaults for outbound enrichment paths whose underlying
-# libraries cannot enforce address pinning or hard socket/body bounds.
+# Fail-closed defaults for the outbound enrichment paths.
 # - ENABLE_GNEWS_DECODER: googlenewsdecoder v0.1.2 makes an un-timeout'd,
 #   unbounded POST to batchexecute for AU_yqL tokens. Disabled by default.
-# - ENABLE_PUBLISHER_FETCH: requests/urllib3 resolves DNS at connect time
-#   without IP pinning (DNS rebinding TOCTOU remains possible). Disabled by
-#   default; enable only behind an egress-filtered network or SSRF-safe proxy.
+# - ENABLE_PUBLISHER_FETCH: fetches URLs taken from feed content. safe_fetch
+#   pins connections to validated public addresses; see its docstring for what
+#   still needs network egress filtering. Disabled by default.
 ENABLE_GNEWS_DECODER = os.getenv("ENABLE_GNEWS_DECODER", "false").lower() == "true"
 ENABLE_PUBLISHER_FETCH = os.getenv("ENABLE_PUBLISHER_FETCH", "false").lower() == "true"
 

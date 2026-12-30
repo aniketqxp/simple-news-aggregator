@@ -66,7 +66,7 @@ def test_results_carry_no_remote_image_urls(fakes):
 
 
 def test_image_proxy_is_gone():
-    with mock.patch("requests.get") as get:
+    with mock.patch("src.services.safe_fetch.pinned_get") as get:
         response = client.get("/proxy-image", params={"url": "aHR0cDovLzEyNy4wLjAuMS8"})
     assert response.status_code == 404
     get.assert_not_called()
@@ -94,12 +94,11 @@ def test_extraction_is_bounded():
     with mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", True), \
          mock.patch.object(ns, "Article", None), \
          mock.patch("src.services.safe_fetch.resolve_host", return_value=("93.184.216.34",)), \
-         mock.patch.object(ns.requests, "get", return_value=resp) as get:
+         mock.patch("src.services.safe_fetch.pinned_get", return_value=resp) as get:
         out = ns.fetch_and_parse_article("https://a.example/x")
     assert out["snippet"] == "body"
     kwargs = get.call_args.kwargs
-    assert kwargs["stream"] is True
-    assert kwargs["allow_redirects"] is False
+    assert kwargs["addresses"] == ("93.184.216.34",)
     assert kwargs["timeout"][1] <= ns.REQUEST_TIMEOUT
 
 
@@ -117,7 +116,7 @@ def test_failed_extraction_is_not_cached(failure):
     with mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", True), \
          mock.patch.object(ns, "Article", None), \
          mock.patch("src.services.safe_fetch.resolve_host", return_value=("93.184.216.34",)), \
-         mock.patch.object(ns.requests, "get") as get:
+         mock.patch("src.services.safe_fetch.pinned_get") as get:
         if failure == "raises":
             get.side_effect = RuntimeError("boom")
         else:
@@ -132,7 +131,7 @@ def test_successful_extraction_is_cached_until_expiry():
     with mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", True), \
          mock.patch.object(ns, "Article", None), \
          mock.patch("src.services.safe_fetch.resolve_host", return_value=("93.184.216.34",)), \
-         mock.patch.object(ns.requests, "get", return_value=_html_response(b"<p>body</p>")) as get, \
+         mock.patch("src.services.safe_fetch.pinned_get", return_value=_html_response(b"<p>body</p>")) as get, \
          mock.patch.object(ns.time, "time") as now:
         now.return_value = 1000.0
         ns.fetch_and_parse_article("https://a.example/x")

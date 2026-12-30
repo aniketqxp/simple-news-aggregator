@@ -72,10 +72,10 @@ Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m tools.repla
 ## Limitations
 
 *   The main app page still loads Tailwind and fonts from public CDNs. Only the offline demo is self-contained.
-*   Outbound RSS and optional article fetches use `src/services/safe_fetch.py` (scheme/port/host allowlist, pre-flight public-IP resolution check, manual per-hop redirect validation, total monotonic deadline, and streaming byte cap). **This does not protect against DNS rebinding (TOCTOU)** because `requests`/`urllib3` resolves DNS independently at connect time without IP pinning.
-*   Google News URL decoding (`ENABLE_GNEWS_DECODER`) and publisher HTML fetching (`ENABLE_PUBLISHER_FETCH`) are **disabled by default** (fail-closed): `googlenewsdecoder` v0.1.2 sets no timeout or body cap on its internal `batchexecute` POST, and `requests` cannot pin resolved IPs.
+*   Outbound RSS and optional article fetches use `src/services/safe_fetch.py`: scheme/port/host allowlist, a public-IP check on every resolved address, a connection pinned to those validated addresses (so DNS is not resolved a second time), TLS verification and `Host` bound to the URL hostname, per-hop redirect revalidation, a fetch deadline, and a streaming byte cap. It connects directly and ignores proxy environment variables; hosts that can only reach the internet through a proxy get no results. Compressed responses sent despite `Accept-Encoding: identity` are refused.
+*   Google News URL decoding (`ENABLE_GNEWS_DECODER`) and publisher HTML fetching (`ENABLE_PUBLISHER_FETCH`) are **disabled by default** (fail-closed). `googlenewsdecoder` v0.1.2 does its own HTTP with no timeout or body cap and is not covered by the pinned transport.
 *   Reworded copies of a story stay separate unless their URLs match; unrelated stories with identical headlines are merged.
-*   Live security and performance have not been assessed. For server deployments, run behind an egress-filtered network or SSRF-safe egress proxy with IP pinning and keep both opt-in flags disabled unless explicitly required.
+*   Live security and performance have not been assessed; the transport is tested only with mocked resolver, socket and TLS layers. Server deployments still need network egress filtering: block outbound traffic from this service to internal ranges, including any publicly routable addresses that are internal to your network. DNS lookup time and slowly trickled response headers can exceed the total deadline.
 
 ## Getting Started
 

@@ -60,7 +60,7 @@ def offline_fakes():
 
     # Resolve synthetic hosts locally to a documentation-free public-class mock
     # so validate_public_url never performs DNS lookups in the offline replay.
-    with mock.patch.object(news_service.requests, "get", side_effect=fake_get), \
+    with mock.patch.object(safe_fetch, "pinned_get", side_effect=fake_get), \
          mock.patch.object(safe_fetch, "resolve_host", return_value=("93.184.216.34",)), \
          mock.patch.object(news_service, "ENABLE_GNEWS_DECODER", True), \
          mock.patch.object(news_service, "ENABLE_PUBLISHER_FETCH", True), \

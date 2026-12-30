@@ -2,7 +2,6 @@ import re
 import threading
 import time
 import unicodedata
-import requests
 import urllib.parse
 from typing import Optional, List, Dict, Tuple
 from collections import OrderedDict
@@ -116,7 +115,6 @@ def fetch_and_parse_article(real_link: str, deadline: Optional[float] = None) ->
             max_redirects=MAX_REDIRECTS,
             allowed_schemes=("https", "http"),
             allowed_content_types=("text/html", "application/xhtml+xml"),
-            requests_get=requests.get,
         )
         html_text = response.content.decode("utf-8", errors="replace")
         snippet = _extract_snippet_from_html(html_text, response.url)
@@ -239,7 +237,7 @@ def process_news_item(entry: Dict, deadline: Optional[float] = None) -> Dict:
        default because googlenewsdecoder v0.1.2 sets no timeout or body cap on
        its internal batchexecute POST).
     2. Optionally fetches and extracts a bounded text snippet from the
-       publisher page (disabled by default; no IP pinning in requests/urllib3).
+       publisher page (disabled by default; opt-in).
     """
     final_item = dict(entry)
     link = entry["link"]
@@ -299,7 +297,6 @@ def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
             max_redirects=MAX_REDIRECTS,
             allowed_schemes=("https",),
             allowed_hosts=("news.google.com",),
-            requests_get=requests.get,
         )
     except Exception as e:
         logger.error(f"RSS fetch failed: {e}")

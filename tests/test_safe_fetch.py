@@ -1,7 +1,6 @@
 from unittest import mock
 
 import pytest
-import requests
 
 from src.services import news_service as ns
 from src.services import safe_fetch as sf
@@ -47,15 +46,14 @@ def test_bounded_get_normal_streams_and_closes():
         max_bytes=64,
         deadline_seconds=5.0,
         allowed_content_types=("text/html",),
-        requests_get=getter,
+        transport=getter,
         resolver=_public_resolver,
     )
     assert result.status_code == 200
     assert result.content == b"hello world"
     assert result.redirects == 0
     assert resp.closed is True
-    assert calls[0][1]["stream"] is True
-    assert calls[0][1]["allow_redirects"] is False
+    assert calls[0][1]["addresses"] == PUBLIC_IP
 
 
 def test_bounded_get_follows_valid_redirect_chain():
@@ -71,7 +69,7 @@ def test_bounded_get_follows_valid_redirect_chain():
     result = sf.bounded_get(
         "https://start.example/r",
         max_redirects=2,
-        requests_get=getter,
+        transport=getter,
         resolver=_public_resolver,
     )
     assert result.url == "https://other.example/article"
@@ -163,7 +161,7 @@ def test_redirect_to_private_address_is_refused_before_second_request():
     with pytest.raises(sf.UnsafeURLError):
         sf.bounded_get(
             "https://public.example/start",
-            requests_get=getter,
+            transport=getter,
             resolver=_public_resolver,
         )
     assert calls == ["https://public.example/start"]
@@ -177,7 +175,7 @@ def test_redirect_to_disallowed_host_or_scheme_refused():
             "https://news.google.com/rss/search?q=test",
             allowed_schemes=("https",),
             allowed_hosts=("news.google.com",),
-            requests_get=lambda u, **kw: r1,
+            transport=lambda u, **kw: r1,
             resolver=_public_resolver,
         )
 
@@ -187,7 +185,7 @@ def test_redirect_to_disallowed_host_or_scheme_refused():
             "https://news.google.com/rss/search?q=test",
             allowed_schemes=("https",),
             allowed_hosts=("news.google.com",),
-            requests_get=lambda u, **kw: r2,
+            transport=lambda u, **kw: r2,
             resolver=_public_resolver,
         )
 
@@ -197,7 +195,7 @@ def test_redirect_missing_location_and_too_many_redirects():
     with pytest.raises(sf.UnsafeURLError):
         sf.bounded_get(
             "https://public.example/a",
-            requests_get=lambda u, **kw: r_missing,
+            transport=lambda u, **kw: r_missing,
             resolver=_public_resolver,
         )
 
@@ -206,7 +204,7 @@ def test_redirect_missing_location_and_too_many_redirects():
         sf.bounded_get(
             "https://public.example/loop",
             max_redirects=2,
-            requests_get=lambda u, **kw: r_loop,
+            transport=lambda u, **kw: r_loop,
             resolver=_public_resolver,
         )
 
@@ -221,7 +219,7 @@ def test_oversize_declared_content_length_fails_before_streaming():
         sf.bounded_get(
             "https://public.example/big",
             max_bytes=100,
-            requests_get=lambda u, **kw: resp,
+            transport=lambda u, **kw: resp,
             resolver=_public_resolver,
         )
     assert resp.chunks_yielded == 0
@@ -238,7 +236,7 @@ def test_oversize_streaming_body_stops_early():
         sf.bounded_get(
             "https://public.example/stream",
             max_bytes=100,
-            requests_get=lambda u, **kw: resp,
+            transport=lambda u, **kw: resp,
             resolver=_public_resolver,
         )
     assert resp.chunks_yielded == 3  # stopped before reading 4th chunk
@@ -250,7 +248,7 @@ def test_timeout_while_streaming_and_exhausted_deadline():
         sf.bounded_get(
             "https://public.example/a",
             deadline_seconds=0,
-            requests_get=lambda u, **kw: pytest.fail("must not call getter"),
+            transport=lambda u, **kw: pytest.fail("must not call getter"),
             resolver=_public_resolver,
         )
 
@@ -262,7 +260,7 @@ def test_timeout_while_streaming_and_exhausted_deadline():
             sf.bounded_get(
                 "https://public.example/slow",
                 deadline_seconds=5.0,
-                requests_get=lambda u, **kw: resp,
+                transport=lambda u, **kw: resp,
                 resolver=_public_resolver,
             )
     assert resp.closed is True
@@ -270,12 +268,12 @@ def test_timeout_while_streaming_and_exhausted_deadline():
 
 def test_requests_timeout_and_http_errors():
     def timeout_getter(url, **kwargs):
-        raise requests.exceptions.ConnectTimeout("timed out")
+        raise sf.FetchTimeoutError("timed out")
 
     with pytest.raises(sf.FetchTimeoutError):
         sf.bounded_get(
             "https://public.example/t",
-            requests_get=timeout_getter,
+            transport=timeout_getter,
             resolver=_public_resolver,
         )
 
@@ -283,7 +281,7 @@ def test_requests_timeout_and_http_errors():
     with pytest.raises(sf.FetchHTTPError):
         sf.bounded_get(
             "https://public.example/e",
-            requests_get=lambda u, **kw: r_500,
+            transport=lambda u, **kw: r_500,
             resolver=_public_resolver,
         )
 
@@ -292,7 +290,7 @@ def test_requests_timeout_and_http_errors():
         sf.bounded_get(
             "https://public.example/bin",
             allowed_content_types=("text/html",),
-            requests_get=lambda u, **kw: r_bin,
+            transport=lambda u, **kw: r_bin,
             resolver=_public_resolver,
         )
 
@@ -311,7 +309,7 @@ def test_news_service_disables_decoder_and_publisher_fetch_by_default():
     with mock.patch.object(ns, "ENABLE_GNEWS_DECODER", False), \
          mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", False), \
          mock.patch.object(ns, "gnewsdecoder") as dec, \
-         mock.patch.object(ns.requests, "get") as get:
+         mock.patch.object(sf, "pinned_get") as get:
         out = ns.process_news_item(entry)
     assert out["link"] == entry["link"]
     assert out["snippet"] == "Fallback snippet"
@@ -326,6 +324,6 @@ def test_news_service_rss_fetch_returns_empty_on_oversize_or_refused():
         chunks=[b"x"],
     )
     with mock.patch.object(sf, "resolve_host", return_value=PUBLIC_IP), \
-         mock.patch.object(ns.requests, "get", return_value=oversize_resp):
+         mock.patch.object(sf, "pinned_get", return_value=oversize_resp):
         assert ns.fetch_news_results("synthetic") == []
     assert oversize_resp.closed is True

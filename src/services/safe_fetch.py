@@ -16,24 +16,33 @@ Protections enforced:
   and chunked body streaming.
 - Enforces a streaming response body byte cap (plus early Content-Length check).
 
-Known remaining risk (do NOT claim DNS rebinding protection):
-- Because `requests`/`urllib3` performs its own DNS lookup when opening the TCP
-  socket, pre-flight validation with `socket.getaddrinfo` cannot pin the
-  connected IP address. A malicious DNS server could return a public IP during
-  validation and a private/loopback IP during connect (DNS rebinding / TOCTOU).
-- For production deployments, enforce egress filtering at the network/OS/proxy
-  layer or use a dedicated SSRF-safe egress proxy with IP pinning.
+Connection policy (DNS rebinding / TOCTOU):
+- Each hop resolves the hostname once. The default transport (pinned_get) opens
+  its socket only to those validated IP literals and never resolves again.
+- The URL hostname is still used for the Host header, TLS SNI and certificate
+  verification.
+- Proxy environment variables are ignored: connections are direct, so a host
+  that can only egress through a proxy fails closed.
+
+Not covered here:
+- The policy trusts that a globally routable address is not an internal
+  service. Networks that route public ranges internally (or NAT/redirect
+  outbound traffic) still need egress filtering at the network layer.
+- DNS resolution cannot be interrupted, and the deadline applies to each socket
+  operation while response headers arrive, so a slow resolver or a server that
+  trickles headers can overrun the total deadline.
+- A caller-supplied transport is responsible for honouring `addresses`.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
+import ssl
 import time
 from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, Optional, Tuple
-from urllib.parse import urljoin, urlsplit
-
-import requests
+from urllib.parse import quote, urljoin, urlsplit
 
 # RFC 6598 Carrier-Grade NAT (explicitly guarded for Python < 3.11 edge cases)
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
@@ -83,6 +92,11 @@ def _is_public_ip(raw_ip: str) -> bool:
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
         addr = addr.ipv4_mapped
 
+    # 6to4 embeds an arbitrary IPv4 address; site-local is internal. Older
+    # Pythons report both as global.
+    if isinstance(addr, ipaddress.IPv6Address) and (addr.sixtofour or addr.is_site_local):
+        return False
+
     if (
         addr.is_private
         or addr.is_loopback
@@ -131,6 +145,24 @@ def validate_public_url(
 
     Returns the stripped URL on success; raises UnsafeURLError on failure.
     """
+    return _validate(
+        url,
+        allowed_schemes=allowed_schemes,
+        allowed_ports=allowed_ports,
+        allowed_hosts=allowed_hosts,
+        resolver=resolver,
+    )[0]
+
+
+def _validate(
+    url: str,
+    *,
+    allowed_schemes: Iterable[str],
+    allowed_ports: Iterable[int],
+    allowed_hosts: Optional[Iterable[str]],
+    resolver: Optional[Callable[[str, int], Iterable[str]]],
+) -> Tuple[str, Tuple[str, ...]]:
+    """validate_public_url, also returning the addresses that passed the check."""
     if not isinstance(url, str):
         raise UnsafeURLError("URL must be a string")
 
@@ -193,7 +225,141 @@ def validate_public_url(
         if not _is_public_ip(ip):
             raise UnsafeURLError(f"Host {hostname!r} resolved to non-public address {ip!r}")
 
-    return cleaned
+    return cleaned, addresses
+
+
+class _PinnedConnection(http.client.HTTPConnection):
+    """HTTP(S) connection that dials only pre-validated IP literals."""
+
+    def __init__(self, host, port, addresses, tls, connect_timeout, deadline):
+        # default_port controls whether http.client puts ":port" in Host.
+        self.default_port = 443 if tls else 80
+        super().__init__(host, port)
+        self._addresses = addresses
+        self._tls = tls
+        self._connect_timeout = connect_timeout
+        self._deadline = deadline
+        self.pinned_sock = None
+
+    def remaining(self) -> float:
+        left = self._deadline - time.monotonic()
+        if left <= 0:
+            raise socket.timeout("total fetch deadline exceeded")
+        return left
+
+    def connect(self):
+        # A hostname here would make socket.connect() resolve it again.
+        if not self._addresses or not all(map(_is_public_ip, self._addresses)):
+            raise UnsafeURLError(f"No validated public address for {self.host!r}")
+
+        failure = None
+        for ip in self._addresses:
+            left = self.remaining()
+            family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+            sock = None
+            try:
+                sock = socket.socket(family, socket.SOCK_STREAM)
+                sock.settimeout(min(self._connect_timeout, left))
+                sock.connect((ip, self.port))
+                break
+            except OSError as exc:
+                failure = exc
+                if sock is not None:
+                    sock.close()
+        else:
+            raise failure
+
+        try:
+            sock.settimeout(self.remaining())
+            if self._tls:
+                context = ssl.create_default_context()
+                sock = context.wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
+        self.sock = self.pinned_sock = sock
+
+
+class _PinnedResponse:
+    """The status_code/headers/iter_content/close surface bounded_get reads."""
+
+    def __init__(self, conn, response):
+        self._conn = conn
+        self._response = response
+        self.status_code = response.status
+        self.headers = dict(response.getheaders())
+
+    def iter_content(self, chunk_size=16384):
+        encoding = (self._response.getheader("Content-Encoding") or "").strip().lower()
+        if encoding not in ("", "identity"):
+            # Nothing here decompresses, so never hand encoded bytes to a parser.
+            raise FetchError(f"Unsupported Content-Encoding: {encoding!r}")
+        try:
+            while not self._response.isclosed():
+                self._conn.pinned_sock.settimeout(self._conn.remaining())
+                # read1 returns after one socket read, keeping deadline checks frequent.
+                chunk = self._response.read1(chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+        except socket.timeout as exc:
+            raise FetchTimeoutError(f"Streaming read timed out: {exc}") from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise FetchError(f"Streaming read failed: {exc}") from exc
+        # read1 reports an early close as EOF rather than raising.
+        if self._response.length:
+            raise FetchError("Response body was truncated")
+
+    def close(self):
+        self._response.close()
+        self._conn.close()
+
+
+def pinned_get(
+    url: str,
+    *,
+    addresses: Tuple[str, ...],
+    headers: Optional[Dict[str, str]] = None,
+    timeout: Tuple[float, float],
+) -> _PinnedResponse:
+    """
+    GET url over a socket connected to one of `addresses` (already validated).
+
+    Does not resolve DNS, follow redirects, or use proxies. `timeout` is
+    (per-address connect timeout, total time remaining).
+    """
+    parts = urlsplit(url)
+    tls = parts.scheme.lower() == "https"
+    host = (parts.hostname or "").rstrip(".")
+    port = parts.port or (443 if tls else 80)
+    target = parts.path or "/"
+    if parts.query:
+        target += "?" + parts.query
+    target = quote(target, safe="!#$%&'()*+,/:;=?@[]~")
+
+    # Host is derived from the URL; a caller value must not override it.
+    send_headers = {
+        k: v for k, v in (headers or {}).items()
+        if k.lower() not in ("host", "accept-encoding", "connection")
+    }
+    send_headers["Accept-Encoding"] = "identity"
+    send_headers["Connection"] = "close"
+
+    conn = _PinnedConnection(
+        host, port, addresses, tls, timeout[0], time.monotonic() + timeout[1]
+    )
+    try:
+        conn.request("GET", target, headers=send_headers)
+        return _PinnedResponse(conn, conn.getresponse())
+    except socket.timeout as exc:
+        conn.close()
+        raise FetchTimeoutError(f"Request timed out: {exc}") from exc
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        conn.close()
+        raise FetchError(f"Request failed: {exc}") from exc
+    except BaseException:
+        conn.close()
+        raise
 
 
 def bounded_get(
@@ -208,15 +374,13 @@ def bounded_get(
     allowed_hosts: Optional[Iterable[str]] = None,
     allowed_content_types: Optional[Iterable[str]] = None,
     chunk_size: int = 16384,
-    requests_get: Optional[Callable] = None,
+    transport: Optional[Callable] = None,
     resolver: Optional[Callable[[str, int], Iterable[str]]] = None,
 ) -> BoundedResponse:
     """
-    Perform a bounded HTTP GET with pre-flight URL/IP validation, manual
-    redirect validation, a total monotonic deadline, and a streaming byte cap.
-
-    NOTE: Does NOT provide DNS-rebinding (TOCTOU) protection when backed by
-    `requests.get` because `urllib3` resolves DNS independently at connect time.
+    Perform a bounded HTTP GET with URL/IP validation, connection pinned to the
+    validated addresses, manual redirect validation, a total monotonic deadline,
+    and a streaming byte cap.
     """
     if deadline_seconds <= 0:
         raise FetchTimeoutError("Deadline already exhausted before request")
@@ -225,7 +389,7 @@ def bounded_get(
     if max_redirects < 0:
         raise ValueError("max_redirects must be non-negative")
 
-    getter = requests_get or requests.get
+    send = transport or pinned_get
     allowed_ct = (
         {ct.split(";", 1)[0].strip().lower() for ct in allowed_content_types}
         if allowed_content_types is not None
@@ -240,7 +404,7 @@ def bounded_get(
         if remaining <= 0:
             raise FetchTimeoutError("Total fetch deadline exceeded")
 
-        current_url = validate_public_url(
+        current_url, addresses = _validate(
             current_url,
             allowed_schemes=allowed_schemes,
             allowed_ports=allowed_ports,
@@ -254,18 +418,12 @@ def bounded_get(
             raise FetchTimeoutError("Total fetch deadline exceeded during validation")
 
         connect_timeout = min(remaining, 5.0)
-        try:
-            response = getter(
-                current_url,
-                headers=headers or {},
-                timeout=(connect_timeout, remaining),
-                stream=True,
-                allow_redirects=False,
-            )
-        except requests.exceptions.Timeout as exc:
-            raise FetchTimeoutError(f"Request timed out: {exc}") from exc
-        except requests.exceptions.RequestException as exc:
-            raise FetchError(f"Request failed: {exc}") from exc
+        response = send(
+            current_url,
+            addresses=addresses,
+            headers=headers or {},
+            timeout=(connect_timeout, remaining),
+        )
 
         try:
             status = int(response.status_code)
@@ -311,20 +469,17 @@ def bounded_get(
 
             chunks = []
             total = 0
-            try:
-                for chunk in response.iter_content(chunk_size=chunk_size):
-                    if time.monotonic() >= deadline:
-                        raise FetchTimeoutError("Total fetch deadline exceeded while streaming")
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise ResponseTooLargeError(
-                            f"Response body exceeded limit of {max_bytes} bytes"
-                        )
-                    chunks.append(chunk)
-            except requests.exceptions.Timeout as exc:
-                raise FetchTimeoutError(f"Streaming read timed out: {exc}") from exc
+            for chunk in response.iter_content(chunk_size=chunk_size):
+                if time.monotonic() >= deadline:
+                    raise FetchTimeoutError("Total fetch deadline exceeded while streaming")
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ResponseTooLargeError(
+                        f"Response body exceeded limit of {max_bytes} bytes"
+                    )
+                chunks.append(chunk)
 
             return BoundedResponse(
                 url=current_url,
