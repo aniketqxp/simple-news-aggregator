@@ -47,7 +47,7 @@
                     <div class="relative">
                         <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none">
                             <svg class="h-3.5 w-3.5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><line x1="15" y1="15" x2="20" y2="20"/></g>
                             </svg>
                         </div>
                         <input type="text" id="search-input" placeholder="Search topics…" class="block w-full pl-8 pr-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[13px] text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors" required aria-label="Search news topics">
@@ -62,7 +62,7 @@
                     <!-- Refresh -->
                     <button id="refresh-btn" class="p-1.5 rounded-md text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50 transition-all" aria-label="Refresh news feed">
                         <svg id="refresh-icon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                            <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7" stroke-dasharray="33 11"/><polyline points="9,2 12,5 9,8"/></g>
                         </svg>
                     </button>
                 </div>
@@ -93,7 +93,7 @@
             <div class="col-span-full mb-1 flex items-center space-x-2 text-zinc-500 text-[12px]">
                 <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    <circle class="opacity-75" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="16 47"></circle>
                 </svg>
                 <span class="font-medium">Loading sample response…</span>
             </div>
@@ -108,7 +108,7 @@
         <div id="error-state" class="hidden py-16 flex flex-col items-center justify-center text-center max-w-sm mx-auto">
             <div class="w-10 h-10 bg-zinc-900 rounded-lg flex items-center justify-center mb-3 border border-zinc-800">
                 <svg class="w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,4 21,20 3,20"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="12" y1="17" x2="12" y2="17"/></g>
                 </svg>
             </div>
             <h3 class="text-sm font-medium text-zinc-300 mb-1">Simulated response failure</h3>
