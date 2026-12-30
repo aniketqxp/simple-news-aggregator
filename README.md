@@ -77,6 +77,10 @@ Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m tools.repla
 *   Reworded copies of a story stay separate unless their URLs match; unrelated stories with identical headlines are merged.
 *   Live security and performance have not been assessed; automated tests use simulated and local socket fixtures, not real servers. Server deployments still need network egress filtering: block outbound traffic from this service to internal ranges, including any publicly routable addresses that are internal to your network. One deadline per fetch covers connect, TLS, request, headers and body, and raw response bytes are capped. DNS lookup cannot be interrupted and can overrun that deadline, and parsing the body is outside it.
 
+## Sample Mode
+
+`python -m tools.sample_app` runs the real UI and API on invented data, offline. See [docs/demo](docs/demo/README.md).
+
 ## Getting Started
 
 ### Prerequisites

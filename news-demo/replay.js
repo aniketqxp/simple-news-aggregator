@@ -8,7 +8,7 @@ window.REPLAY = {
     "beyond_limit": 2,
     "urls_downloaded_first_run": 5,
     "urls_downloaded_second_run": 1,
-    "test_functions": 55
+    "test_functions": 57
   },
   "retried_on_second_run": [
     "https://gazette.example/cycling"
