@@ -9,7 +9,7 @@ Feed is a high-performance news aggregation platform that delivers a consolidate
 
 ![Application UI Interface](./static/assets/screenshots/ui_main.png)
 
-*Screenshot from an earlier version: cards now show placeholder gradients instead of publisher images.*
+*Screenshot from an earlier version: cards are now text-first and show no publisher images ([current renders](news-demo/NO-IMAGE.md)).*
 
 ## System Architecture
 

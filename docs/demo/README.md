@@ -1,5 +1,7 @@
 # Sample-mode demo
 
+*The screenshots here show the earlier card design; see [the current cards](../../news-demo/NO-IMAGE.md).*
+
 The original UI and `/fetch-news` route over an invented RSS feed. Offline; not the live service.
 
 ```

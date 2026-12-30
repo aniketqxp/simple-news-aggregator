@@ -34,7 +34,7 @@ const until = async expression => {
   throw new Error('timed out: ' + expression);
 };
 const size = (width, height, mobile) => send('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
-const shot = async name => writeFileSync(`docs/demo/${name}.png`,
+const shot = async name => writeFileSync(`news-demo/no-image-${name}.png`,
   Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const search = q => run(`document.getElementById('search-input').value='${q}';document.getElementById('search-form').requestSubmit()`);
 const cards = "document.querySelectorAll('.news-card').length";
@@ -60,22 +60,39 @@ try {
   }
   report.after_second_load = await metrics();
 
-  await size(1440, 900, false);
-  await search('slow');
-  await until(visible('#loading-state'));
-  report.loading_shown = true;
-  await shot('loading');
-  await until(`${cards} > 0`);
-  report.loading_cleared = !(await run(visible('#loading-state')));
+  const retry = () => run("document.querySelector('#error-state button').click()");
+  for (const [name, w, h, mobile] of [['desktop', 1440, 900, false], ['mobile', 390, 844, true]]) {
+    await size(w, h, mobile);
+    await send('Page.navigate', { url: BASE + '/' });
+    await until(`${cards} > 0`);
 
-  await search('error');
-  await until(visible('#error-state'));
-  report.error_shown = true;
-  report.cards_during_error = await run(cards);
-  await shot('error');
-  await search('recovered');
-  await until(`${cards} > 0`);
-  report.recovered = !(await run(visible('#error-state')));
+    await search('slow');
+    await until(visible('#loading-state'));
+    const loading = true;
+    await until(`${cards} > 0`);
+
+    await search('flaky');
+    await until(visible('#error-state'));
+    const during = await run(cards);
+    await retry();
+    await until(`${cards} > 0`);
+    const retried = !(await run(visible('#error-state')));
+
+    // Leaving an error for an already cached topic must clear the error.
+    await search('error');
+    await until(visible('#error-state'));
+    await search('AI');
+    await until(`${cards} > 0`);
+    report[name + '_states'] = { loading_shown: loading, loading_cleared: !(await run(visible('#loading-state'))),
+      cards_during_error: during, retry_recovered: retried, cached_recovered: !(await run(visible('#error-state'))) };
+  }
+
+  // Image mode: a local asset renders, an off-origin URL is ignored.
+  report.image_mode = await run(`(() => {
+    const base = categoryData.ai[0];
+    renderNews([{ ...base, thumbnail: '/assets/publisher.svg' }, { ...base, thumbnail: '//images.invalid/a.png' }]);
+    return [...document.querySelectorAll('.news-card')].map(c => c.querySelectorAll('.card-image').length);
+  })()`);
 
   report.external_requests = requests.filter(u => !u.startsWith(BASE) && !u.startsWith('data:') && u !== 'about:blank');
   report.page_exceptions = errors;

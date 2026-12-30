@@ -5,9 +5,11 @@ Sample mode: the real UI and API over the invented RSS fixture, fully offline.
 
 Parsing, dedup, the article cache and the /fetch-news route are the real code.
 The transport, resolver and URL decoder are local fakes, so nothing leaves the
-machine. Searching "slow" delays the response; "error" makes the feed fail.
+machine. Searching "slow" delays the response; "error" makes the feed fail; "flaky"
+fails on every other attempt, so Retry succeeds.
 The live app (main.py) does not import this module.
 """
+import itertools
 import re
 import time
 from contextlib import contextmanager
@@ -31,7 +33,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
        "style-src 'self' 'unsafe-inline'; img-src 'self' data:")
 BANNER = ('<div class="sample-banner" role="note"><strong>Sample mode</strong> · '
           'Invented publishers and stories. Every topic returns the same offline feed. '
-          'Try “slow” or “error”.</div>')
+          'Try “slow”, “error” or “flaky”.</div>')
 
 
 def sample_page() -> str:
@@ -81,9 +83,11 @@ def sample_app():
     with offline_fakes() as downloads:
         fixture_get = safe_fetch.pinned_get
 
+        flaky = itertools.count()
+
         def get(url, **kwargs):
             query = parse_qs(urlsplit(url).query).get("q", [""])[0].lower()
-            if query == "error":
+            if query == "error" or (query == "flaky" and next(flaky) % 2 == 0):
                 raise safe_fetch.FetchError("sample upstream failure")
             if query == "slow":
                 time.sleep(SLOW_SECONDS)
