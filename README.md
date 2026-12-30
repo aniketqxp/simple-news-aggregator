@@ -72,10 +72,10 @@ Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m tools.repla
 ## Limitations
 
 *   The main app page still loads Tailwind and fonts from public CDNs. Only the offline demo is self-contained.
-*   Extraction timeouts apply per socket operation, with no total deadline or response size cap. The Google News decoder library sets no timeout.
-*   Extraction does not check whether a publisher URL points at a private address.
+*   Outbound RSS and optional article fetches use `src/services/safe_fetch.py` (scheme/port/host allowlist, pre-flight public-IP resolution check, manual per-hop redirect validation, total monotonic deadline, and streaming byte cap). **This does not protect against DNS rebinding (TOCTOU)** because `requests`/`urllib3` resolves DNS independently at connect time without IP pinning.
+*   Google News URL decoding (`ENABLE_GNEWS_DECODER`) and publisher HTML fetching (`ENABLE_PUBLISHER_FETCH`) are **disabled by default** (fail-closed): `googlenewsdecoder` v0.1.2 sets no timeout or body cap on its internal `batchexecute` POST, and `requests` cannot pin resolved IPs.
 *   Reworded copies of a story stay separate unless their URLs match; unrelated stories with identical headlines are merged.
-*   Live security and performance have not been assessed.
+*   Live security and performance have not been assessed. For server deployments, run behind an egress-filtered network or SSRF-safe egress proxy with IP pinning and keep both opt-in flags disabled unless explicitly required.
 
 ## Getting Started
 

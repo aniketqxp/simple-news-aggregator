@@ -14,7 +14,7 @@ from unittest import mock
 
 from bs4 import BeautifulSoup
 
-from src.services import news_service
+from src.services import news_service, safe_fetch
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "tests" / "fixtures" / "synthetic_feed.xml"
@@ -28,28 +28,45 @@ DECODED = {
 FAILING_URL = "https://gazette.example/cycling"
 
 
+class _FakeStreamResponse:
+    def __init__(self, body: bytes, content_type: str = "application/rss+xml"):
+        self.status_code = 200
+        self.headers = {"Content-Type": content_type, "Content-Length": str(len(body))}
+        self._body = body
+
+    def iter_content(self, chunk_size: int = 16384):
+        for i in range(0, len(self._body), chunk_size):
+            yield self._body[i : i + chunk_size]
+
+    def close(self):
+        pass
+
+
 @contextmanager
 def offline_fakes():
     """Patch every outbound call in the pipeline; yields the list of downloads."""
     downloads = []
+    rss_bytes = FIXTURE.read_bytes()
 
-    class FakeArticle:
-        def __init__(self, url, **kwargs):
-            self.url, self.kwargs, self.text = url, kwargs, ""
+    def fake_get(url, **kwargs):
+        if url.startswith("https://news.google.com/rss/"):
+            return _FakeStreamResponse(rss_bytes, "application/rss+xml")
+        downloads.append(url)
+        if url == FAILING_URL:
+            raise RuntimeError("synthetic extraction failure")
+        slug = url.rsplit("/", 1)[-1]
+        html = f"<html><body><p>Synthetic article text for {slug}.</p></body></html>".encode("utf-8")
+        return _FakeStreamResponse(html, "text/html; charset=utf-8")
 
-        def download(self):
-            downloads.append(self.url)
-
-        def parse(self):
-            if self.url == FAILING_URL:
-                raise RuntimeError("synthetic extraction failure")
-            self.text = f"Synthetic article text for {self.url.rsplit('/', 1)[-1]}."
-
-    response = mock.Mock(content=FIXTURE.read_bytes())
-    with mock.patch.object(news_service.requests, "get", return_value=response), \
+    # Resolve synthetic hosts locally to a documentation-free public-class mock
+    # so validate_public_url never performs DNS lookups in the offline replay.
+    with mock.patch.object(news_service.requests, "get", side_effect=fake_get), \
+         mock.patch.object(safe_fetch, "resolve_host", return_value=("93.184.216.34",)), \
+         mock.patch.object(news_service, "ENABLE_GNEWS_DECODER", True), \
+         mock.patch.object(news_service, "ENABLE_PUBLISHER_FETCH", True), \
          mock.patch.object(news_service, "gnewsdecoder",
                            side_effect=lambda u: {"status": True, "url": DECODED[u]}), \
-         mock.patch.object(news_service, "Article", FakeArticle):
+         mock.patch.object(news_service, "Article", None):
         news_service.article_cache.clear()
         try:
             yield downloads

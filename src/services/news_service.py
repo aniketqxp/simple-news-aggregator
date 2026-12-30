@@ -8,14 +8,24 @@ from typing import Optional, List, Dict, Tuple
 from collections import OrderedDict
 from urllib.parse import urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 from bs4 import BeautifulSoup
-from googlenewsdecoder.decoderv3 import decode_google_news_url as gnewsdecoder
-from newspaper import Article
 import concurrent.futures
 
+try:
+    from googlenewsdecoder.decoderv3 import decode_google_news_url as gnewsdecoder
+except ImportError:  # pragma: no cover - optional when decoder is disabled
+    gnewsdecoder = None
+
+try:
+    from newspaper import Article
+except ImportError:  # pragma: no cover - optional when extraction uses BS4 fallback
+    Article = None
+
 from src.core.config import (
-    logger, UA, REQUEST_TIMEOUT, CACHE_EXPIRY_SECONDS, MAX_CACHE_ENTRIES,
-    MAX_RSS_CANDIDATES, LOCAL_LOGO
+    logger, UA, REQUEST_TIMEOUT, FEED_FETCH_DEADLINE_SECONDS, MAX_REDIRECTS,
+    MAX_RSS_BYTES, MAX_ARTICLE_BYTES, CACHE_EXPIRY_SECONDS, MAX_CACHE_ENTRIES,
+    MAX_RSS_CANDIDATES, LOCAL_LOGO, ENABLE_GNEWS_DECODER, ENABLE_PUBLISHER_FETCH,
 )
+from src.services.safe_fetch import FetchError, bounded_get
 
 # ---------------------------------------------------------------------------
 # LRU Cache (shared by the worker threads and concurrent requests)
@@ -45,34 +55,76 @@ def _cache_get(key: str) -> Optional[Dict]:
 # ---------------------------------------------------------------------------
 # Article Extraction (text only: remote images are never fetched or returned)
 # ---------------------------------------------------------------------------
-def fetch_and_parse_article(real_link: str) -> Dict:
-    """
-    Downloads and parses a news article for a text snippet.
+def _extract_snippet_from_html(html_text: str, url: str) -> str:
+    """Parse already-downloaded bounded HTML into a <=200-char snippet."""
+    if not html_text:
+        return ""
 
-    Only successful extractions are cached, so a transient failure is retried on
-    the next request. The timeout applies per socket operation; newspaper4k
-    offers no total deadline or response size cap.
-    """
-    cached = _cache_get(real_link)
-    if cached: return cached
-
-    data = {"snippet": ""}
-    try:
+    if Article is not None:
         article = Article(
-            real_link,
+            url,
             browser_user_agent=UA,
             timeout=REQUEST_TIMEOUT,
             fetch_images=False,
             follow_meta_refresh=False,
             allow_binary_content=False,
         )
-        article.download()
+        article.set_html(html_text)
         article.parse()
-
         if article.text:
             cleaned = article.text.strip().replace("\n", " ")
-            data["snippet"] = cleaned[:200] + "..." if len(cleaned) > 200 else cleaned
+            return cleaned[:200] + "..." if len(cleaned) > 200 else cleaned
+        return ""
 
+    soup = BeautifulSoup(html_text, "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    text = soup.get_text(separator=" ", strip=True)
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return ""
+    return text[:200] + "..." if len(text) > 200 else text
+
+
+def fetch_and_parse_article(real_link: str, deadline: Optional[float] = None) -> Dict:
+    """
+    Downloads and parses a news article for a text snippet using the bounded
+    fetch client.
+
+    Fail-closed by default: when ENABLE_PUBLISHER_FETCH is False, no outbound
+    publisher request is made and an empty snippet is returned (RSS description
+    remains the fallback). Only successful extractions are cached.
+    """
+    cached = _cache_get(real_link)
+    if cached: return cached
+
+    data = {"snippet": ""}
+    if not ENABLE_PUBLISHER_FETCH:
+        return data
+
+    remaining = REQUEST_TIMEOUT if deadline is None else max(0.0, deadline - time.monotonic())
+    if remaining <= 0:
+        logger.warning(f"Skipping extraction for {real_link[:60]}: deadline exceeded")
+        return data
+
+    try:
+        response = bounded_get(
+            real_link,
+            headers={"User-Agent": UA},
+            deadline_seconds=min(float(REQUEST_TIMEOUT), remaining),
+            max_bytes=MAX_ARTICLE_BYTES,
+            max_redirects=MAX_REDIRECTS,
+            allowed_schemes=("https", "http"),
+            allowed_content_types=("text/html", "application/xhtml+xml"),
+            requests_get=requests.get,
+        )
+        html_text = response.content.decode("utf-8", errors="replace")
+        snippet = _extract_snippet_from_html(html_text, response.url)
+        if snippet:
+            data["snippet"] = snippet
+    except FetchError as e:
+        logger.warning(f"Bounded extraction refused/failed for {real_link[:60]}: {e}")
+        return data
     except Exception as e:
         logger.warning(f"Extraction failed for {real_link[:60]}: {e}")
         return data
@@ -180,24 +232,24 @@ def parse_rss_item(item) -> Dict:
         "also_reported_by": [],
     }
 
-def process_news_item(entry: Dict) -> Dict:
+def process_news_item(entry: Dict, deadline: Optional[float] = None) -> Dict:
     """
     Enriches one parsed RSS entry:
-    1. Decodes the obfuscated Google News redirect URL.
-    2. Extracts a text snippet from the real article page.
-
-    Step 1 depends on the `googlenewsdecoder` library successfully calling
-    Google's internal batchexecute API. This is subject to rate-limiting, and
-    the library sets no timeout on that call.
-    Step 2 depends on the publisher allowing scraping.
+    1. Optionally decodes obfuscated Google News redirect URLs (disabled by
+       default because googlenewsdecoder v0.1.2 sets no timeout or body cap on
+       its internal batchexecute POST).
+    2. Optionally fetches and extracts a bounded text snippet from the
+       publisher page (disabled by default; no IP pinning in requests/urllib3).
     """
     final_item = dict(entry)
     link = entry["link"]
     if link == "#":
         return final_item
 
-    # --- Step 1: Decode Google News redirect URL ---
+    # --- Step 1: Decode Google News redirect URL (fail-closed by default) ---
     if urlparse(link).hostname == "news.google.com":
+        if not ENABLE_GNEWS_DECODER or gnewsdecoder is None:
+            return final_item
         real_link = ""
         try:
             decoded = gnewsdecoder(link)
@@ -216,8 +268,8 @@ def process_news_item(entry: Dict) -> Dict:
 
     final_item["link"] = real_link
 
-    # --- Step 2: Extract a better snippet ---
-    meta = fetch_and_parse_article(real_link)
+    # --- Step 2: Extract a better snippet (bounded & fail-closed by default) ---
+    meta = fetch_and_parse_article(real_link, deadline=deadline)
     if meta["snippet"]:
         final_item["snippet"] = meta["snippet"]
 
@@ -230,15 +282,25 @@ def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
     """
     Fetches news from the Google News RSS feed and enriches each item.
 
-    Concurrency is capped at 5 workers to reduce the risk of triggering
-    Google's rate-limiting on the URL decoder API.
+    RSS fetching is bounded by scheme/host/IP validation, manual redirect
+    validation, a total elapsed deadline, and a streaming byte cap. Concurrency
+    is capped at 5 workers.
     """
     encoded_query = urllib.parse.quote(query)
     url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-US&gl=US&ceid=US:en"
+    feed_deadline = time.monotonic() + FEED_FETCH_DEADLINE_SECONDS
 
     try:
-        response = requests.get(url, headers={"User-Agent": UA}, timeout=REQUEST_TIMEOUT)
-        response.raise_for_status()
+        response = bounded_get(
+            url,
+            headers={"User-Agent": UA},
+            deadline_seconds=REQUEST_TIMEOUT,
+            max_bytes=MAX_RSS_BYTES,
+            max_redirects=MAX_REDIRECTS,
+            allowed_schemes=("https",),
+            allowed_hosts=("news.google.com",),
+            requests_get=requests.get,
+        )
     except Exception as e:
         logger.error(f"RSS fetch failed: {e}")
         return []
@@ -256,9 +318,12 @@ def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
     results = _Deduper()
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
         while pending and len(results.items) < limit:
+            if time.monotonic() >= feed_deadline:
+                logger.warning("Feed fetch deadline reached before processing remaining items")
+                break
             needed = limit - len(results.items)
             batch, pending = pending[:needed], pending[needed:]
-            for item in executor.map(process_news_item, batch):
+            for item in executor.map(lambda entry: process_news_item(entry, deadline=feed_deadline), batch):
                 results.add(item)
 
     return results.items

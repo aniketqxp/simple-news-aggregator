@@ -80,18 +80,32 @@ def test_unsafe_links_are_neutralised():
     article.assert_not_called()
 
 
+def _html_response(body: bytes):
+    resp = mock.Mock()
+    resp.status_code = 200
+    resp.headers = {"Content-Type": "text/html; charset=utf-8", "Content-Length": str(len(body))}
+    resp.iter_content.return_value = [body]
+    resp.close.return_value = None
+    return resp
+
+
 def test_extraction_is_bounded():
-    with mock.patch.object(ns, "Article") as article:
-        article.return_value.text = "body"
-        ns.fetch_and_parse_article("https://a.example/x")
-    kwargs = article.call_args.kwargs
-    assert kwargs["timeout"] == ns.REQUEST_TIMEOUT
-    assert kwargs["fetch_images"] is False
-    assert kwargs["follow_meta_refresh"] is False
-    assert kwargs["allow_binary_content"] is False
+    resp = _html_response(b"<html><body><p>body</p></body></html>")
+    with mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", True), \
+         mock.patch.object(ns, "Article", None), \
+         mock.patch("src.services.safe_fetch.resolve_host", return_value=("93.184.216.34",)), \
+         mock.patch.object(ns.requests, "get", return_value=resp) as get:
+        out = ns.fetch_and_parse_article("https://a.example/x")
+    assert out["snippet"] == "body"
+    kwargs = get.call_args.kwargs
+    assert kwargs["stream"] is True
+    assert kwargs["allow_redirects"] is False
+    assert kwargs["timeout"][1] <= ns.REQUEST_TIMEOUT
 
 
 def test_real_newspaper_config_accepts_bounds():
+    if ns.Article is None:
+        pytest.skip("newspaper4k unavailable in this Python environment")
     article = ns.Article("https://a.example/x", timeout=10, fetch_images=False,
                          allow_binary_content=False)
     assert article.config.requests_params["timeout"] == 10
@@ -100,26 +114,33 @@ def test_real_newspaper_config_accepts_bounds():
 
 @pytest.mark.parametrize("failure", ["raises", "empty"])
 def test_failed_extraction_is_not_cached(failure):
-    with mock.patch.object(ns, "Article") as article:
-        article.return_value.text = ""
+    with mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", True), \
+         mock.patch.object(ns, "Article", None), \
+         mock.patch("src.services.safe_fetch.resolve_host", return_value=("93.184.216.34",)), \
+         mock.patch.object(ns.requests, "get") as get:
         if failure == "raises":
-            article.return_value.parse.side_effect = RuntimeError("boom")
+            get.side_effect = RuntimeError("boom")
+        else:
+            get.return_value = _html_response(b"<html><body></body></html>")
         ns.fetch_and_parse_article("https://a.example/x")
         ns.fetch_and_parse_article("https://a.example/x")
-    assert article.call_count == 2
+    assert get.call_count == 2
     assert not ns.article_cache
 
 
 def test_successful_extraction_is_cached_until_expiry():
-    with mock.patch.object(ns, "Article") as article, mock.patch.object(ns.time, "time") as now:
-        article.return_value.text = "body"
+    with mock.patch.object(ns, "ENABLE_PUBLISHER_FETCH", True), \
+         mock.patch.object(ns, "Article", None), \
+         mock.patch("src.services.safe_fetch.resolve_host", return_value=("93.184.216.34",)), \
+         mock.patch.object(ns.requests, "get", return_value=_html_response(b"<p>body</p>")) as get, \
+         mock.patch.object(ns.time, "time") as now:
         now.return_value = 1000.0
         ns.fetch_and_parse_article("https://a.example/x")
         ns.fetch_and_parse_article("https://a.example/x")
-        assert article.call_count == 1
+        assert get.call_count == 1
         now.return_value = 1000.0 + ns.CACHE_EXPIRY_SECONDS
         ns.fetch_and_parse_article("https://a.example/x")
-    assert article.call_count == 2
+    assert get.call_count == 2
 
 
 def test_cache_survives_concurrent_eviction(monkeypatch):
