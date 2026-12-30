@@ -28,14 +28,22 @@ Not covered here:
 - The policy trusts that a globally routable address is not an internal
   service. Networks that route public ranges internally (or NAT/redirect
   outbound traffic) still need egress filtering at the network layer.
-- DNS resolution cannot be interrupted, and the deadline applies to each socket
-  operation while response headers arrive, so a slow resolver or a server that
-  trickles headers can overrun the total deadline.
-- A caller-supplied transport is responsible for honouring `addresses`.
+- DNS resolution (getaddrinfo) cannot be interrupted. Its time is charged to
+  the deadline only after it returns, so a slow resolver can overrun it.
+- Parsing the returned body and any caller work are outside the deadline.
+- A caller-supplied transport is responsible for honouring `addresses`, the
+  deadline and the wire limits; only pinned_get enforces the last.
+
+Transport limits (pinned_get):
+- One deadline covers connect, TLS handshake, request send, headers and body:
+  the socket timeout is reset to the time remaining before each operation.
+- Status line, interim responses and headers are capped at MAX_HEADER_BYTES;
+  chunk framing, trailers and body share a second cap derived from max_bytes.
 """
 from __future__ import annotations
 
 import http.client
+import io
 import ipaddress
 import socket
 import ssl
@@ -46,6 +54,9 @@ from urllib.parse import quote, urljoin, urlsplit
 
 # RFC 6598 Carrier-Grade NAT (explicitly guarded for Python < 3.11 edge cases)
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+# Wire bytes accepted before the headers are complete (includes read-ahead).
+MAX_HEADER_BYTES = 64 * 1024
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
@@ -228,6 +239,52 @@ def _validate(
     return cleaned, addresses
 
 
+class _BoundedReader(io.RawIOBase):
+    """Applies the connection's deadline and wire-byte limit to every receive."""
+
+    def __init__(self, conn, sock):
+        self._conn = conn
+        self._sock = sock
+        # Holds a reference that keeps the socket open after conn.close().
+        self._raw = sock.makefile("rb", buffering=0)
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        conn = self._conn
+        self._sock.settimeout(conn.remaining())
+        count = self._raw.readinto(buffer)
+        conn.received += count or 0
+        if conn.received > conn.wire_limit:
+            raise ResponseTooLargeError(
+                f"Response exceeded {conn.wire_limit} bytes on the wire"
+            )
+        return count
+
+    def close(self):
+        self._raw.close()
+        super().close()
+
+
+class _BoundedSocket:
+    """The part of the socket interface http.client uses, with limits applied."""
+
+    def __init__(self, conn, sock):
+        self._conn = conn
+        self._sock = sock
+
+    def sendall(self, data):
+        self._sock.settimeout(self._conn.remaining())
+        self._sock.sendall(data)
+
+    def makefile(self, mode):
+        return io.BufferedReader(_BoundedReader(self._conn, self._sock))
+
+    def close(self):
+        self._sock.close()
+
+
 class _PinnedConnection(http.client.HTTPConnection):
     """HTTP(S) connection that dials only pre-validated IP literals."""
 
@@ -239,7 +296,8 @@ class _PinnedConnection(http.client.HTTPConnection):
         self._tls = tls
         self._connect_timeout = connect_timeout
         self._deadline = deadline
-        self.pinned_sock = None
+        self.received = 0
+        self.wire_limit = MAX_HEADER_BYTES
 
     def remaining(self) -> float:
         left = self._deadline - time.monotonic()
@@ -277,7 +335,7 @@ class _PinnedConnection(http.client.HTTPConnection):
         except BaseException:
             sock.close()
             raise
-        self.sock = self.pinned_sock = sock
+        self.sock = _BoundedSocket(self, sock)
 
 
 class _PinnedResponse:
@@ -296,7 +354,6 @@ class _PinnedResponse:
             raise FetchError(f"Unsupported Content-Encoding: {encoding!r}")
         try:
             while not self._response.isclosed():
-                self._conn.pinned_sock.settimeout(self._conn.remaining())
                 # read1 returns after one socket read, keeping deadline checks frequent.
                 chunk = self._response.read1(chunk_size)
                 if not chunk:
@@ -321,12 +378,14 @@ def pinned_get(
     addresses: Tuple[str, ...],
     headers: Optional[Dict[str, str]] = None,
     timeout: Tuple[float, float],
+    max_bytes: int = 1024 * 1024,
 ) -> _PinnedResponse:
     """
     GET url over a socket connected to one of `addresses` (already validated).
 
     Does not resolve DNS, follow redirects, or use proxies. `timeout` is
-    (per-address connect timeout, total time remaining).
+    (per-address connect timeout, total time remaining). `max_bytes` sizes the
+    wire limit for what follows the headers; bounded_get enforces the body cap.
     """
     parts = urlsplit(url)
     tls = parts.scheme.lower() == "https"
@@ -350,7 +409,10 @@ def pinned_get(
     )
     try:
         conn.request("GET", target, headers=send_headers)
-        return _PinnedResponse(conn, conn.getresponse())
+        response = conn.getresponse()
+        # Room for chunk framing and trailers on top of a full-size body.
+        conn.wire_limit = conn.received + 2 * max_bytes + MAX_HEADER_BYTES
+        return _PinnedResponse(conn, response)
     except socket.timeout as exc:
         conn.close()
         raise FetchTimeoutError(f"Request timed out: {exc}") from exc
@@ -423,6 +485,7 @@ def bounded_get(
             addresses=addresses,
             headers=headers or {},
             timeout=(connect_timeout, remaining),
+            max_bytes=max_bytes,
         )
 
         try:

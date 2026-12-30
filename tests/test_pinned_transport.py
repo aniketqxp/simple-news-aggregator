@@ -68,7 +68,7 @@ class FakeSocket:
     def sendall(self, data):
         self.sent += data
 
-    def makefile(self, mode):
+    def makefile(self, mode, buffering=None):
         return io.BytesIO(self.net.replies.pop(0))
 
     def close(self):
