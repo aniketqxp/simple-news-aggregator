@@ -284,10 +284,14 @@ _fetch_slots = threading.BoundedSemaphore(5)
 _request_slots = threading.BoundedSemaphore(20)
 
 
+class NewsServiceBusy(Exception):
+    """A caller or distinct operation could not be admitted."""
+
+
 def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
     """Share concurrent identical requests and bound admitted work per process."""
     if not _request_slots.acquire(blocking=False):
-        return []
+        raise NewsServiceBusy()
     key = (query, limit)
     try:
         with _inflight_lock:
@@ -295,7 +299,7 @@ def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
             owner = future is None
             if owner:
                 if not _fetch_slots.acquire(blocking=False):
-                    return []
+                    raise NewsServiceBusy()
                 future = concurrent.futures.Future()
                 _inflight[key] = future
         if not owner:

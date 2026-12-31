@@ -223,6 +223,7 @@ async function fetchNews(forceRefresh = false) {
     
     const normalizedQuery = currentQuery.toLowerCase();
     if (!forceRefresh && categoryData[normalizedQuery]) {
+        errorState.classList.add('hidden');
         hideLoading();
         renderNews(categoryData[normalizedQuery].slice(0, articleCount));
         return;
@@ -236,18 +237,43 @@ async function fetchNews(forceRefresh = false) {
     try {
         const url = BASE_NEWS_URL.replace('{query}', encodeURIComponent(currentQuery));
         const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) throw new Error('Network response was not ok');
+        if (!response.ok) {
+            const error = new Error(`News request failed (${response.status})`);
+            error.status = response.status;
+            error.retryAfter = response.headers.get('Retry-After');
+            throw error;
+        }
         const items = await response.json();
+        if (currentAbortController !== controller) return;
         
         categoryData[normalizedQuery] = items;
         if (fetchQuery !== currentQuery) return;
         renderNews(items.slice(0, articleCount));
     } catch (err) {
-        if (err.name === 'AbortError') return;
+        if (err.name === 'AbortError' || currentAbortController !== controller) return;
         console.error('Error fetching news:', err);
+        const title = document.getElementById('error-title');
+        const message = document.getElementById('error-message');
+        if (err.status === 503) {
+            title.textContent = 'News service is busy';
+            // Accept only a small, positive delay in seconds; never schedule a retry.
+            const delay = /^\d+$/.test(err.retryAfter || '') ? Number(err.retryAfter) : 0;
+            message.textContent = delay > 0 && delay <= 60
+                ? `Please wait ${delay} ${delay === 1 ? 'second' : 'seconds'}, then try again.`
+                : 'Please wait a moment, then try again.';
+        } else if (err.status) {
+            title.textContent = 'News is temporarily unavailable';
+            message.textContent = 'The news source could not be reached. Please try again.';
+        } else {
+            title.textContent = 'Connection failed';
+            message.textContent = 'Check your network and try again.';
+        }
         errorState.classList.remove('hidden');
     } finally {
-        if (fetchQuery === currentQuery) hideLoading();
+        if (currentAbortController === controller) {
+            currentAbortController = null;
+            hideLoading();
+        }
     }
 }
 

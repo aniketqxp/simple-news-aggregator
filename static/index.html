@@ -133,15 +133,15 @@
         </div>
 
         <!-- Error State -->
-        <div id="error-state" class="hidden py-16 flex flex-col items-center justify-center text-center max-w-sm mx-auto">
+        <div id="error-state" role="alert" class="hidden py-16 flex flex-col items-center justify-center text-center max-w-sm mx-auto">
             <div class="w-10 h-10 bg-zinc-900 rounded-lg flex items-center justify-center mb-3 border border-zinc-800">
                 <svg class="w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
                 </svg>
             </div>
-            <h3 class="text-sm font-medium text-zinc-300 mb-1">Connection failed</h3>
-            <p class="text-zinc-500 text-[12px] mb-4">Check your network and try again.</p>
-            <button onclick="fetchNews()" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[12px] font-medium rounded-lg transition-colors border border-zinc-800">Retry</button>
+            <h3 id="error-title" class="text-sm font-medium text-zinc-300 mb-1">Connection failed</h3>
+            <p id="error-message" class="text-zinc-500 text-[12px] mb-4">Check your network and try again.</p>
+            <button onclick="fetchNews(true)" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[12px] font-medium rounded-lg transition-colors border border-zinc-800">Retry</button>
         </div>
 
         <!-- News Grid -->

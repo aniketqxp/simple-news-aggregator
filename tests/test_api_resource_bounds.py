@@ -54,10 +54,11 @@ def test_distinct_requests_bound_upstream_and_recover(monkeypatch):
             futures = [pool.submit(_get, client, f"distinct-{i}") for i in range(12)]
             _wait_for(lambda: sum(f.done() for f in futures) == 7)
             assert calls == peak == 5
-            assert all(f.result().status_code == 502 for f in futures if f.done())
+            assert all(f.result().status_code == 503 and f.result().headers["Retry-After"] == "5"
+                       for f in futures if f.done())
             release.set()
             responses = [f.result(timeout=5) for f in futures]
-            assert sorted(r.status_code for r in responses) == [200] * 5 + [502] * 7
+            assert sorted(r.status_code for r in responses) == [200] * 5 + [503] * 7
             assert _get(client, "recovery").status_code == 200
     finally:
         release.set()
@@ -93,7 +94,9 @@ def test_identical_requests_share_failure_and_allow_recovery(monkeypatch):
             _wait_for(lambda: ns._request_slots._value == 8)
             assert calls == 1
             release.set()
-            assert [f.result(timeout=5).status_code for f in futures] == [502] * 12
+            responses = [f.result(timeout=5) for f in futures]
+            assert [r.status_code for r in responses] == [502] * 12
+            assert all("Retry-After" not in r.headers for r in responses)
             assert calls == 1
             assert not ns._inflight
             failing = False
@@ -128,10 +131,11 @@ def test_identical_follower_admission_is_bounded(monkeypatch):
             assert entered.wait(5)
             _wait_for(lambda: sum(f.done() for f in futures) == 3)
             assert calls == 1
-            assert all(f.result().status_code == 502 for f in futures if f.done())
+            assert all(f.result().status_code == 503 and f.result().headers["Retry-After"] == "5"
+                       for f in futures if f.done())
             release.set()
             responses = [f.result(timeout=5) for f in futures]
-            assert sorted(r.status_code for r in responses) == [200] * 20 + [502] * 3
+            assert sorted(r.status_code for r in responses) == [200] * 20 + [503] * 3
             assert calls == 1
     finally:
         release.set()
