@@ -254,7 +254,7 @@ def test_timeout_while_streaming_and_exhausted_deadline():
 
     resp = FakeResponse(200, chunks=[b"part1", b"part2"])
     # Advance monotonic clock past deadline before first chunk is processed
-    clock = iter([100.0, 100.1, 100.2, 106.0])
+    clock = iter([100.0, 100.1, 100.2, 100.3, 100.4, 100.5, 106.0])
     with mock.patch.object(sf.time, "monotonic", side_effect=lambda: next(clock)):
         with pytest.raises(sf.FetchTimeoutError):
             sf.bounded_get(

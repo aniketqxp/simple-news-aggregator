@@ -28,8 +28,9 @@ Not covered here:
 - The policy trusts that a globally routable address is not an internal
   service. Networks that route public ranges internally (or NAT/redirect
   outbound traffic) still need egress filtering at the network layer.
-- DNS resolution (getaddrinfo) cannot be interrupted. Its time is charged to
-  the deadline only after it returns, so a slow resolver can overrun it.
+- A stalled system resolver cannot be interrupted. A fixed number of daemon
+  lookup threads may remain occupied; further lookups fail closed until one
+  finishes. Standalone validate_public_url has no deadline.
 - Parsing the returned body and any caller work are outside the deadline.
 - A caller-supplied transport is responsible for honouring `addresses`, the
   deadline and the wire limits; only pinned_get enforces the last.
@@ -47,6 +48,7 @@ import io
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, Optional, Tuple
@@ -57,6 +59,10 @@ _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Wire bytes accepted before the headers are complete (includes read-ahead).
 MAX_HEADER_BYTES = 64 * 1024
+
+# No queue: stalled lookups retain their slot until they actually finish.
+MAX_RESOLVER_WORKERS = 8
+_RESOLVER_SLOTS = threading.BoundedSemaphore(MAX_RESOLVER_WORKERS)
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
@@ -142,6 +148,43 @@ def resolve_host(hostname: str, port: int) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(addresses))
 
 
+def _resolve_with_deadline(resolve, hostname, port, deadline):
+    """Bound caller wait and cap even permanently stuck resolver work."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise FetchTimeoutError("Total fetch deadline exceeded before DNS resolution")
+    slots = _RESOLVER_SLOTS
+    if not slots.acquire(blocking=False):
+        raise FetchError("DNS resolver capacity exhausted")
+
+    done = threading.Event()
+    result = []
+
+    def run():
+        try:
+            # Materialize here: an injected resolver may return a lazy iterable.
+            result.append((True, tuple(resolve(hostname, port))))
+        except BaseException as exc:
+            result.append((False, exc))
+        finally:
+            slots.release()
+            done.set()
+
+    try:
+        threading.Thread(target=run, name="bounded-dns", daemon=True).start()
+    except BaseException:
+        slots.release()
+        raise
+
+    remaining = deadline - time.monotonic()
+    if remaining <= 0 or not done.wait(remaining) or time.monotonic() >= deadline:
+        raise FetchTimeoutError("Total fetch deadline exceeded during DNS resolution")
+    success, value = result[0]
+    if not success:
+        raise value
+    return value
+
+
 def validate_public_url(
     url: str,
     *,
@@ -172,6 +215,7 @@ def _validate(
     allowed_ports: Iterable[int],
     allowed_hosts: Optional[Iterable[str]],
     resolver: Optional[Callable[[str, int], Iterable[str]]],
+    deadline: Optional[float] = None,
 ) -> Tuple[str, Tuple[str, ...]]:
     """validate_public_url, also returning the addresses that passed the check."""
     if not isinstance(url, str):
@@ -228,7 +272,10 @@ def _validate(
         addresses = (hostname,)
     else:
         resolve = resolver or resolve_host
-        addresses = tuple(resolve(hostname, effective_port))
+        addresses = (
+            _resolve_with_deadline(resolve, hostname, effective_port, deadline)
+            if deadline is not None else tuple(resolve(hostname, effective_port))
+        )
         if not addresses:
             raise UnsafeURLError(f"No IP addresses resolved for {hostname!r}")
 
@@ -472,6 +519,7 @@ def bounded_get(
             allowed_ports=allowed_ports,
             allowed_hosts=allowed_hosts,
             resolver=resolver,
+            deadline=deadline,
         )
 
         # Re-check remaining time in case DNS resolution consumed the budget.
