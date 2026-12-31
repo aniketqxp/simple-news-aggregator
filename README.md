@@ -9,7 +9,7 @@ Feed is a high-performance news aggregation platform that delivers a consolidate
 
 ![Application UI Interface](./static/assets/screenshots/ui_main.png)
 
-*Screenshot from an earlier version: cards now show placeholder gradients instead of publisher images.*
+*Screenshot from an earlier version: cards are now text-first and show no publisher images ([current renders](news-demo/NO-IMAGE.md)).*
 
 ## System Architecture
 
@@ -76,6 +76,10 @@ Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m tools.repla
 *   Google News URL decoding (`ENABLE_GNEWS_DECODER`) and publisher HTML fetching (`ENABLE_PUBLISHER_FETCH`) are **disabled by default** (fail-closed). `googlenewsdecoder` v0.1.2 does its own HTTP with no timeout or body cap and is not covered by the pinned transport.
 *   Reworded copies of a story stay separate unless their URLs match; unrelated stories with identical headlines are merged.
 *   Live security and performance have not been assessed; automated tests use simulated and local socket fixtures, not real servers. Server deployments still need network egress filtering: block outbound traffic from this service to internal ranges, including any publicly routable addresses that are internal to your network. One deadline per fetch covers DNS, connect, TLS, request, headers and body, and raw response bytes are capped. Stalled system lookups cannot be cancelled: at most eight can occupy daemon threads, and further lookups fail closed until a slot frees. Standalone URL validation and body parsing are outside the fetch deadline.
+
+## Sample Mode
+
+`python -m tools.sample_app` runs the real UI and API on invented data, offline. See [docs/demo](docs/demo/README.md).
 
 ## Getting Started
 

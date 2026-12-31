@@ -19,7 +19,7 @@ const currentTopicTitle = document.getElementById('current-topic-title');
 
 const quickTopics = ['AI', 'Business', 'Finance', 'Soccer', 'Technology', 'Science', 'World'];
 
-// Soft mesh gradient fallbacks — clearly decorative, never mistakable for "loading"
+// Soft mesh gradients for each card's accent strip — decorative only
 const MESH_FALLBACKS = [
     'radial-gradient(at 20% 30%, hsla(280,35%,45%,0.4) 0%, transparent 55%), radial-gradient(at 80% 70%, hsla(200,35%,45%,0.3) 0%, transparent 55%), linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)',
     'radial-gradient(at 70% 20%, hsla(340,35%,50%,0.35) 0%, transparent 55%), radial-gradient(at 30% 80%, hsla(20,40%,45%,0.3) 0%, transparent 55%), linear-gradient(135deg, #1e1a2e 0%, #2a1a1e 100%)',
@@ -194,7 +194,7 @@ function getRelativeTime(pubDateStr) {
     if (h < 24) return `${h}h`;
     const d = Math.floor(h / 24);
     if (d < 30) return `${d}d`;
-    return pubDate.toLocaleDateString();
+    return pubDate.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // ========== LOADING ==========
@@ -277,6 +277,21 @@ async function fetchNews(forceRefresh = false) {
     }
 }
 
+// ========== CARD CONTENT ==========
+// Only same-origin paths are shown, so publisher images are never requested.
+function localImage(src) {
+    if (typeof src !== 'string' || !src.startsWith('/')) return '';
+    return new URL(src, location.origin).origin === location.origin ? src : '';
+}
+
+// An excerpt is shown only if it says something the headline does not.
+function usefulExcerpt(snippet, headline) {
+    const normalize = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const text = (snippet || '').trim();
+    if (!text || text === 'Click to read the full story.') return '';
+    return normalize(text).startsWith(normalize(headline)) ? '' : text;
+}
+
 // ========== RENDER ==========
 function renderNews(items) {
     newsGrid.innerHTML = '';
@@ -292,11 +307,9 @@ function renderNews(items) {
     items.forEach((item, index) => {
         const title = item.title || 'Untitled';
         const link = item.link || '#';
-        const pubDate = item.pubDate || new Date().toISOString();
         const sourceName = item.source || '';
-        const snippet = item.snippet;
         const logoSrc = item.logo;
-        const others = (item.also_reported_by || []).length;
+        const reports = item.also_reported_by || [];
         
         // Parse publisher from title
         let publisher = '';
@@ -308,10 +321,12 @@ function renderNews(items) {
         }
         if (!publisher && sourceName) publisher = sourceName;
 
-        const relativeTime = getRelativeTime(pubDate);
-        
-        const delay = index * 25;
-        const meshBg = MESH_FALLBACKS[index % MESH_FALLBACKS.length];
+        const published = new Date(item.pubDate || '');
+        const dated = !isNaN(published.getTime());
+        const excerpt = usefulExcerpt(item.snippet, cleanTitle);
+        const image = localImage(item.thumbnail);
+        const otherSources = [...new Set(reports.map(r => r.source))]
+            .filter(s => s && s !== publisher && s !== sourceName);
         
         // Build card
         const card = document.createElement('a');
@@ -319,40 +334,22 @@ function renderNews(items) {
         card.target = '_blank';
         card.rel = 'noopener noreferrer';
         card.className = 'news-card animate-fade-in-up';
-        card.style.animationDelay = `${delay}ms`;
-        card.style.height = '340px';
-        card.setAttribute('aria-label', escapeHTML(cleanTitle));
+        card.style.animationDelay = `${index * 25}ms`;
         
         card.innerHTML = `
-            <!-- Background (mesh gradient fallback is always present) -->
-            <div style="position:absolute;inset:0;background:${meshBg};"></div>
-            
-            <!-- Gradient scrim -->
-            <div class="card-scrim"></div>
-            
-            <!-- Content overlay -->
+            <div class="card-accent" style="background:${MESH_FALLBACKS[index % MESH_FALLBACKS.length]};"></div>
+            ${image ? `<img class="card-image" src="${escapeHTML(image)}" alt="" onerror="this.remove()">` : ''}
             <div class="card-content">
-                <!-- Publisher + Time -->
-                <div class="flex items-center justify-between mb-1.5">
-                    <div class="flex items-center space-x-1.5 min-w-0">
-                        ${logoSrc ? `<img src="${escapeHTML(logoSrc)}" alt="" class="w-3.5 h-3.5 rounded-sm flex-shrink-0 opacity-80" onerror="this.style.display='none'">` : ''}
-                        <span class="text-[11px] text-zinc-400 font-medium truncate">${escapeHTML(publisher)}${others ? ` +${others} more` : ''}</span>
-                    </div>
-                    <span class="text-[10px] text-zinc-500 flex-shrink-0 ml-2 tabular-nums">${escapeHTML(relativeTime)}</span>
+                <div class="card-source">
+                    ${logoSrc ? `<img src="${escapeHTML(logoSrc)}" alt="" onerror="this.style.display='none'">` : ''}
+                    <span>${escapeHTML(publisher)}${reports.length ? ` +${reports.length} more` : ''}</span>
                 </div>
-                
-                <!-- Headline -->
-                <h3 class="text-[14px] font-semibold text-white leading-snug line-clamp-2" style="text-shadow: 0 1px 3px rgba(0,0,0,0.3);">
-                    ${escapeHTML(cleanTitle)}
-                </h3>
-                
-                <!-- Snippet: slides up on hover -->
-                ${snippet ? `
-                <div class="card-snippet">
-                    <p class="text-[11px] text-zinc-400 leading-relaxed line-clamp-2 mt-2">
-                        ${escapeHTML(snippet)}
-                    </p>
-                </div>` : ''}
+                <h3 class="card-title">${escapeHTML(cleanTitle)}</h3>
+                ${excerpt ? `<p class="card-snippet">${escapeHTML(excerpt)}</p>` : ''}
+                <div class="card-meta">
+                    ${dated ? `<time datetime="${published.toISOString()}">${escapeHTML(getRelativeTime(item.pubDate))}</time>` : ''}
+                    ${otherSources.length ? `<span>Also reported by ${escapeHTML(otherSources.join(', '))}</span>` : ''}
+                </div>
             </div>
         `;
         
