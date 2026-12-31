@@ -78,7 +78,7 @@ def count_tests() -> int:
     return sum(
         isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
         for path in (ROOT / "tests").glob("test_*.py")
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig")))
     )
 
 

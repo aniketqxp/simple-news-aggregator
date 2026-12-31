@@ -8,6 +8,7 @@ from collections import OrderedDict
 from urllib.parse import urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 from bs4 import BeautifulSoup
 import concurrent.futures
+import copy
 
 try:
     from googlenewsdecoder.decoderv3 import decode_google_news_url as gnewsdecoder
@@ -276,7 +277,49 @@ def process_news_item(entry: Dict, deadline: Optional[float] = None) -> Dict:
 # ---------------------------------------------------------------------------
 # Main Fetch (Parallel with conservative concurrency)
 # ---------------------------------------------------------------------------
+_inflight_lock = threading.Lock()
+_inflight: Dict[Tuple[str, int], concurrent.futures.Future] = {}
+# Reject excess work rather than accumulating unbounded queued requests.
+_fetch_slots = threading.BoundedSemaphore(5)
+_request_slots = threading.BoundedSemaphore(20)
+
+
 def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
+    """Share concurrent identical requests and bound admitted work per process."""
+    if not _request_slots.acquire(blocking=False):
+        return []
+    key = (query, limit)
+    try:
+        with _inflight_lock:
+            future = _inflight.get(key)
+            owner = future is None
+            if owner:
+                if not _fetch_slots.acquire(blocking=False):
+                    return []
+                future = concurrent.futures.Future()
+                _inflight[key] = future
+        if not owner:
+            try:
+                return copy.deepcopy(future.result(timeout=FEED_FETCH_DEADLINE_SECONDS))
+            except concurrent.futures.TimeoutError:
+                return []
+        try:
+            result = _fetch_news_results(query, limit)
+            owner_result = copy.deepcopy(result)
+            future.set_result(result)
+            return owner_result
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        finally:
+            with _inflight_lock:
+                del _inflight[key]
+                _fetch_slots.release()
+    finally:
+        _request_slots.release()
+
+
+def _fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
     """
     Fetches news from the Google News RSS feed and enriches each item.
 
@@ -313,6 +356,14 @@ def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
     # after decoding and backfill from the remaining candidates.
     pending = feed.items
     results = _Deduper()
+    # Local processing does not need a separate thread pool per request.
+    if not ENABLE_GNEWS_DECODER and not ENABLE_PUBLISHER_FETCH:
+        for entry in pending:
+            if len(results.items) >= limit or time.monotonic() >= feed_deadline:
+                break
+            results.add(process_news_item(entry, deadline=feed_deadline))
+        return results.items
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
         while pending and len(results.items) < limit:
             if time.monotonic() >= feed_deadline:
