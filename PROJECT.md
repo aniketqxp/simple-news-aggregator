@@ -6,6 +6,7 @@ Collects Google News stories, resolves their links, groups duplicates and shows 
 
 - Run: `uvicorn main:app` after installing `requirements.txt`. See `README.md`.
 - Check: `python scripts/check.py`. It runs the tests (no network needed) and opens the demo pages. Work joins only if nothing here that passes today stops passing.
+- Optional integrated retry regression: `python -m tools.overload_regression` (requires `requirements.txt`, Node 22+, and Chrome or Chromium; set `CHROME` if needed).
 
 ## Where things live
 
