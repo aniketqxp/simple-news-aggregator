@@ -9,9 +9,8 @@ Collects Google News stories, resolves their links, groups duplicates and shows 
 
 ## Where things live
 
-- Current version: the private repo `aniketqxp/simple-news-aggregator-private`. Every task starts from it and ends in it.
-- Public copy: `aniketqxp/simple-news-aggregator`. It changes only when the owner asks for it.
-- Old unsorted changes: branches named `leftovers/<date>` in the private repo. Lines of work that never joined: `before-<date>/*`.
+- Current version: this public repo. Every task starts from it, and finished work goes straight into it.
+- Old unsorted changes: kept privately by the owner, not in this repo.
 - Data: No stored data.
 
 ## Decisions
