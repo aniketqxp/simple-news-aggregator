@@ -1,0 +1,133 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feed — News Aggregator</title>
+    <meta name="description" content="A minimal, high-performance news aggregator with smart caching, deduplication and article extraction.">
+
+    <!-- Favicon: geometric abstract mark -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Crect x='4' y='4' width='11' height='11' rx='2' fill='%23a1a1aa'/%3E%3Crect x='17' y='4' width='11' height='11' rx='2' fill='%23a1a1aa' opacity='0.5'/%3E%3Crect x='4' y='17' width='11' height='11' rx='2' fill='%23a1a1aa' opacity='0.5'/%3E%3Crect x='17' y='17' width='11' height='11' rx='2' fill='%23a1a1aa' opacity='0.25'/%3E%3C/svg%3E">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="css/styles.css?v=3">
+    <link rel="stylesheet" href="css/sample.css">
+    <link rel="stylesheet" href="css/preview.css">
+</head>
+<body class="antialiased pb-20 overflow-y-scroll hide-scrollbar-body">
+    <div class="sample-banner" role="note"><strong>Offline preview</strong> · Precomputed sample responses; invented publishers and stories. No live backend. <a href="#details">How it works</a></div>
+    
+    <!-- No-JS fallback -->
+    <noscript>
+        <div style="padding:2rem;text-align:center;color:#a1a1aa;font-family:system-ui,sans-serif;">
+            <h1 style="color:#fafafa;margin-bottom:0.5rem;">Feed — News Aggregator</h1>
+            <p>JavaScript is required to display the precomputed sample stories.</p>
+        </div>
+    </noscript>
+
+    <!-- Navigation -->
+    <nav class="sticky top-0 z-50 bg-zinc-950/80 backdrop-blur-xl border-b border-zinc-800/80">
+        <div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between py-2.5 gap-3">
+                
+                <!-- Logo -->
+                <div class="flex items-center space-x-2.5 flex-shrink-0">
+                    <!-- Geometric logo mark: 4 squares with decreasing opacity -->
+                    <svg class="w-5 h-5" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <rect x="4" y="4" width="11" height="11" rx="2" fill="#a1a1aa"/>
+                        <rect x="17" y="4" width="11" height="11" rx="2" fill="#a1a1aa" opacity="0.5"/>
+                        <rect x="4" y="17" width="11" height="11" rx="2" fill="#a1a1aa" opacity="0.5"/>
+                        <rect x="17" y="17" width="11" height="11" rx="2" fill="#a1a1aa" opacity="0.25"/>
+                    </svg>
+                    <span class="text-[14px] font-semibold text-zinc-100 tracking-tight hidden sm:inline">Feed</span>
+                </div>
+
+                <!-- Search -->
+                <form id="search-form" class="flex-grow max-w-md relative" role="search">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none">
+                            <svg class="h-3.5 w-3.5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><line x1="15" y1="15" x2="20" y2="20"/></g>
+                            </svg>
+                        </div>
+                        <input type="text" id="search-input" placeholder="Search topics…" class="block w-full pl-8 pr-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg text-[13px] text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors" required aria-label="Search news topics">
+                    </div>
+                </form>
+
+                <!-- Right controls -->
+                <div class="flex items-center space-x-2 flex-shrink-0">
+                    <!-- Custom dropdown (rendered by JS) -->
+                    <div id="count-dropdown-container"></div>
+                    
+                    <!-- Refresh -->
+                    <button id="refresh-btn" class="p-1.5 rounded-md text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50 transition-all" aria-label="Refresh news feed">
+                        <svg id="refresh-icon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7" stroke-dasharray="33 11"/><polyline points="9,2 12,5 9,8"/></g>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Category Chips -->
+        <div class="border-t border-zinc-800/50">
+            <div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 overflow-x-auto hide-scrollbar">
+                <div id="chips-container" class="flex space-x-1 whitespace-nowrap" role="tablist" aria-label="News categories"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        
+        <!-- Header -->
+        <div class="mb-5 flex items-baseline justify-between">
+            <div>
+                <h1 id="current-topic-title" class="text-lg font-semibold text-zinc-100 tracking-tight">Top Stories</h1>
+                <p class="text-zinc-600 text-[12px] mt-0.5">Precomputed sample response · all topics return the same invented feed</p>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-state" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 w-full" aria-live="polite">
+            <div class="col-span-full mb-1 flex items-center space-x-2 text-zinc-500 text-[12px]">
+                <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                    <circle class="opacity-75" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="16 47"></circle>
+                </svg>
+                <span class="font-medium">Loading sample response…</span>
+            </div>
+            <!-- Skeleton cards -->
+            <div class="rounded-[10px] border border-zinc-800 overflow-hidden skeleton-card skeleton-pulse bg-zinc-900/50"></div>
+            <div class="rounded-[10px] border border-zinc-800 overflow-hidden skeleton-card skeleton-pulse bg-zinc-900/50 hidden sm:block"></div>
+            <div class="rounded-[10px] border border-zinc-800 overflow-hidden skeleton-card skeleton-pulse bg-zinc-900/50 hidden lg:block"></div>
+            <div class="rounded-[10px] border border-zinc-800 overflow-hidden skeleton-card skeleton-pulse bg-zinc-900/50 hidden xl:block"></div>
+        </div>
+
+        <!-- Error State -->
+        <div id="error-state" class="hidden py-16 flex flex-col items-center justify-center text-center max-w-sm mx-auto">
+            <div class="w-10 h-10 bg-zinc-900 rounded-lg flex items-center justify-center mb-3 border border-zinc-800">
+                <svg class="w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,4 21,20 3,20"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="12" y1="17" x2="12" y2="17"/></g>
+                </svg>
+            </div>
+            <h3 class="text-sm font-medium text-zinc-300 mb-1">Simulated response failure</h3>
+            <p class="text-zinc-500 text-[12px] mb-4">This is a simulated offline error. Try again to replay the sample.</p>
+            <button onclick="fetchNews()" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[12px] font-medium rounded-lg transition-colors border border-zinc-800">Retry</button>
+        </div>
+
+        <!-- News Grid -->
+        <div id="news-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+    </main>
+    
+    <section id="details" class="details max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8" aria-labelledby="details-title">
+        <p class="eyebrow">BEHIND THE SAMPLE</p><h2 id="details-title">From feed to cards</h2>
+        <p>In the application, the Feed UI calls a FastAPI route. The service retrieves and parses RSS through bounded fetch, merges duplicates, and returns stories with additional attribution. Link decoding and publisher extraction are optional and disabled by default. When enabled, successful extractions use an in-memory cache.</p>
+        <div class="flow"><div><strong>10 → 7</strong><span>invented RSS items to distinct results</span></div><div><strong>3</strong><span>duplicates merged, with attribution retained</span></div><div><strong>7 → 1</strong><span>fake downloads on first run; additional downloads on second</span></div></div>
+        <p>These counts come from a measured local run of the commit's real pipeline using a synthetic fixture and fake transport, resolver, decoder, and downloads. The first run cached six successful extractions; the one failed extraction was retried on the second run. This static page replays its precomputed response; it does not run the pipeline or prove live transport, publisher access, or production behavior.</p>
+        <p><strong>Try it:</strong> choose a topic or search any term to replay the same response. Search <code>slow</code> for the loading state or <code>flaky</code> for a simulated failure followed by a successful Retry. Search <code>error</code> for a persistent simulated failure. Results caps the displayed count; this replay contains only seven stories.</p>
+    </section>
+    <footer class="site-footer"><div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">Built by Aniket Shinde · Offline product preview</div></footer>
+    <script src="js/replay.js"></script><script src="js/app.js"></script>
+</body>
+</html>
