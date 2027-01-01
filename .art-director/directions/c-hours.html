@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed: C, Hours</title>
+<link rel="icon" href="data:,"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9eef4;--night:#d5deea;--ink:#17233a;--mid:#4d5c76;--bar:#8fa1bc;--acc:#d63c22;--line:#c5d0de}
+*{box-sizing:border-box;margin:0}body{height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 14px/1.4 "Schibsted Grotesk",sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit;background:none;border:0}button{cursor:pointer}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+header{display:flex;align-items:center;gap:20px;height:52px;padding:0 24px;flex:none}header b{font-size:16px;font-weight:600}nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}nav button{padding:6px 10px;border-radius:99px;color:var(--mid);font-weight:500;white-space:nowrap}nav button:hover{color:var(--ink)}nav .on{background:var(--ink);color:#fff!important}
+input{margin-left:auto;width:220px;height:32px;padding:0 12px;border-radius:99px;background:#fff}input::placeholder{color:var(--mid)}
+#t{position:relative;height:168px;flex:none;margin:0 24px;touch-action:none;cursor:crosshair;user-select:none}
+.n{position:absolute;top:0;bottom:26px;background:var(--night)}.b{position:absolute;z-index:1;bottom:26px;background:var(--bar);border-radius:2px 2px 0 0;transition:height .18s ease-out}.b.i{background:var(--acc)}
+.x{position:absolute;bottom:0;font-size:13px;line-height:20px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums}.x.m{color:var(--ink);font-weight:600}
+#w{position:absolute;top:0;bottom:26px;border:solid var(--acc);border-width:0 2px;background:#fff8;pointer-events:none}#w:after{content:attr(data-l);position:absolute;top:6px;right:8px;color:var(--ink);font-weight:600;white-space:nowrap}
+main{flex:1;min-height:0;background:#fff;border-top:1px solid var(--line);overflow-y:auto;padding:0 24px 40px}
+.g{display:grid;grid-template-columns:96px 1fr;border-bottom:1px solid var(--line);padding:18px 0}.g h2{font-size:16px;font-weight:600;line-height:22px;font-variant-numeric:tabular-nums}.g h2 small{display:block;font-weight:400;font-size:13px;color:var(--mid)}
+.g>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px 32px}
+a{color:inherit;text-decoration:none}a p{font-size:16px;line-height:22px;font-weight:500;text-wrap:pretty}a small{display:block;font-size:13px;color:var(--mid);margin-top:3px}a:hover p{color:var(--acc)}
+.e{padding:40px 0;color:var(--mid)}
+@media(max-width:760px){header{flex-wrap:wrap;height:auto;padding:10px 16px;gap:8px 12px}nav{order:3;width:100%}input{flex:1;width:auto}#t{margin:0 16px;height:120px}main{padding:0 16px 40px}.g{grid-template-columns:1fr;gap:10px}.g h2{display:flex;justify-content:space-between}.x.o{display:none}}
+@media(prefers-reduced-motion:reduce){.b{transition:none}}
+</style><body><header><b>Feed</b><nav></nav><input id="q" placeholder="Search headlines" aria-label="Search headlines"></header>
+<div id="t" tabindex="0" role="slider" aria-label="Time window, use arrow keys to move" aria-valuemin="0" aria-valuemax="36" aria-valuenow="33"></div><main></main>
+<script src="data.js"></script><script>
+const F=FEED,H=36,$=s=>document.querySelector(s),E=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),end=Math.ceil(F.now/3600)*3600,st=end-H*3600,hr=(h,o={hour:'numeric'})=>new Date((st+h*3600)*1e3).toLocaleTimeString('en-US',o);
+let topic='All',q='',a=H-3,z=H;
+const pool=()=>F.items.filter(i=>i.d>=st&&(topic=='All'||i.k==topic)&&(!q||(i.t+i.p).toLowerCase().includes(q)));
+let s='';for(let h=0;h<H;h++){const d=new Date((st+h*3600)*1e3),g=d.getHours();if(g<6||g>=20)s+=`<div class="n" style="left:${h/H*100}%;width:${100/H+.02}%"></div>`;s+=`<div class="b" style="left:calc(${h/H*100}% + 2px);width:calc(${100/H}% - 4px)"></div>`;if(g%6==0&&h<H-2)s+=`<span class="x ${g?'o':'m'}" style="left:${h/H*100}%">${g?hr(h):d.toLocaleDateString('en-US',{weekday:'long'})}</span>`}
+$('#t').innerHTML=s+'<div id="w"></div>';const bars=[...document.querySelectorAll('.b')];
+function draw(){const L=pool(),c=Array(H).fill(0);L.forEach(i=>c[Math.min(H-1,(i.d-st)/3600|0)]++);const M=Math.max(4,...c),top=$('#t').clientHeight-26-34;
+bars.forEach((b,h)=>{b.style.height=c[h]/M*top+'px';b.classList.toggle('i',h>=a&&h<z)});const w=$('#w');w.style.left=a/H*100+'%';w.style.width=(z-a)/H*100+'%';
+const V=L.filter(i=>i.d>=st+a*3600&&i.d<st+z*3600).sort((x,y)=>y.d-x.d);w.dataset.l=V.length;$('#t').setAttribute('aria-valuenow',a);$('#t').setAttribute('aria-valuetext',`${hr(a)} to ${hr(z)}, ${V.length} headlines`);
+const G={};V.forEach(i=>(G[(i.d-st)/3600|0]??=[]).push(i));
+$('main').innerHTML=Object.keys(G).sort((x,y)=>y-x).map(h=>`<section class="g"><h2>${hr(+h)}<small>${G[h].length} ${G[h].length>1?'headlines':'headline'}</small></h2><div>${G[h].map(i=>`<a href="${E(i.u)}" target="_blank" rel="noopener"><p>${E(i.t)}</p><small>${E(i.p)}, ${new Date(i.d*1e3).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</small></a>`).join('')}</div></section>`).join('')||'<p class="e">Nothing published in these hours. Drag across the timeline to pick others.</p>'}
+let dn=null;const at=e=>{const r=$('#t').getBoundingClientRect();return Math.max(0,Math.min(H-1,(e.clientX-r.left)/r.width*H|0))};
+$('#t').onpointerdown=e=>{dn=at(e);a=dn;z=dn+1;$('#t').setPointerCapture(e.pointerId);draw()};$('#t').onpointermove=e=>{if(dn==null)return;const h=at(e);a=Math.min(dn,h);z=Math.max(dn,h)+1;draw()};$('#t').onpointerup=$('#t').onpointercancel=()=>dn=null;
+$('#t').onkeydown=e=>{const d=e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0;if(!d||a+d<0||z+d>H)return;e.preventDefault();a+=d;z+=d;draw()};
+$('nav').innerHTML=['All',...F.topics].map(t=>`<button class="${t==topic?'on':''}">${t}</button>`).join('');$('nav').onclick=e=>{if(e.target.tagName!='BUTTON')return;topic=e.target.textContent;[...$('nav').children].forEach(b=>b.classList.toggle('on',b==e.target));draw()};
+$('#q').oninput=e=>{q=e.target.value.toLowerCase();draw()};onresize=draw;draw();
+</script></body></html>

@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed: C, Common Thread</title>
+<link rel="icon" href="data:,"><link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@500;700;900&family=Sofia+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ffb9a3;--deep:#ff9c80;--k:#33062f;--b:#1d1de0;--on:#ffe4da;--w:300px}
+*{box-sizing:border-box;margin:0}body{height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--k);font:500 15px/1.35 "Sofia Sans",sans-serif}
+button,input{font:inherit;color:inherit;background:none;border:0}button{cursor:pointer}:focus-visible{outline:3px solid var(--k);outline-offset:-3px}
+header{display:flex;align-items:center;gap:26px;height:56px;padding:0 28px;flex:none;position:relative;z-index:3}header b{font:900 34px/1 "Sofia Sans Extra Condensed"}
+header button{padding:6px 0;font-weight:700;border-bottom:3px solid transparent}header button.on{border-color:var(--b);color:var(--b)}input{margin-left:auto;width:220px;height:36px;padding:0 12px;background:var(--deep)}input::placeholder{color:var(--k)}
+#names{position:relative;height:150px;flex:none;overflow:hidden;touch-action:pan-y;cursor:grab}
+#tr{position:absolute;left:50%;top:0;height:100%;display:flex;transition:transform .55s cubic-bezier(.25,.9,.25,1)}
+#tr button{height:150px;padding:0 34px;white-space:nowrap;font:900 116px/150px "Sofia Sans Extra Condensed";letter-spacing:-.015em;transition:color .3s;position:relative;display:flex;gap:10px}
+#tr button sup{font:900 30px/1 "Sofia Sans Extra Condensed";margin-top:34px;letter-spacing:0;vertical-align:baseline}
+#tr button.on{color:var(--on)}#tr button:not(.on):hover{color:var(--b)}
+#blk{position:absolute;left:50%;top:0;height:150px;background:var(--b);transform:translateX(-50%);width:400px;transition:width .55s cubic-bezier(.25,.9,.25,1)}
+#v{flex:1;position:relative;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+#rows{position:relative;min-height:100%;padding:34px 0 60px}
+#rib{position:absolute;inset:0 auto 0 50%;width:var(--w);transform:translateX(-50%);background:var(--b);transition:width .55s cubic-bezier(.25,.9,.25,1)}
+#rib:before,#rib:after{content:"";position:absolute;top:0;width:34px;height:34px;left:calc(100% - 1px);background:radial-gradient(circle at 100% 100%,transparent 33.5px,var(--b) 34px)}#rib:before{left:auto;right:calc(100% - 1px);background:radial-gradient(circle at 0 100%,transparent 33.5px,var(--b) 34px)}
+.o{position:relative;display:grid;grid-template-columns:1fr var(--w) 1fr;align-items:start;padding:11px 0;color:inherit;text-decoration:none;font:700 var(--f,38px)/.98 "Sofia Sans Extra Condensed";letter-spacing:-.003em}
+.o>span{padding:0 18px;text-wrap:balance}.o .l{text-align:right;padding-left:40px}.o .r{padding-right:40px}
+.o em{font-style:normal;position:absolute}.o .m{text-align:center;color:var(--on);font-weight:900;white-space:nowrap}.o small{display:block;font:500 14px/1.2 "Sofia Sans";margin-top:5px;letter-spacing:0;white-space:normal}
+.o:hover .l,.o:hover .r{color:var(--b)}
+.o .l{animation:l .5s cubic-bezier(.2,.8,.2,1) both}.o .r{animation:r .5s cubic-bezier(.2,.8,.2,1) both}@keyframes l{from{opacity:0;transform:translateX(120px)}}@keyframes r{from{opacity:0;transform:translateX(-120px)}}
+#solo{display:none;columns:4 260px;column-gap:32px;padding:8px 28px 60px}#solo a{display:block;break-inside:avoid;color:inherit;text-decoration:none;font:700 27px/1 "Sofia Sans Extra Condensed";padding:0 0 18px}#solo a:hover{color:var(--b)}#solo a:nth-child(7n+1){font-size:50px;font-weight:900;line-height:.9;background:var(--b);color:var(--on);padding:16px 18px 18px;margin-bottom:20px}#solo a:nth-child(7n+1):hover{background:var(--k)}#solo a:nth-child(7n+5){background:var(--deep);padding:14px 16px 16px;margin-bottom:20px}#solo a:nth-child(5n+3){font-size:35px}#solo small{display:block;font:500 14px/1.3 "Sofia Sans";margin-top:4px}
+.s #names{display:none}.s #rows{display:none}.s #solo{display:block}
+@media(max-width:760px){header{flex-wrap:wrap;height:auto;gap:6px 18px;padding:10px 16px}input{flex:1 1 200px;order:1}header button{order:2}
+#names{height:92px}#tr button{height:92px;font-size:66px;line-height:92px;padding:0 20px}#tr button sup{margin-top:20px;font-size:16px}#blk{height:92px}
+#rib{left:0;transform:none;width:16px}#rib:before{display:none}#rib:after{width:20px;height:20px;background:radial-gradient(circle at 100% 100%,transparent 19.5px,var(--b) 20px)}#names:after{content:"";position:absolute;left:0;bottom:0;right:50%;height:12px;background:var(--b)}
+#rows{padding-top:26px}.o{display:block;padding:0 16px 20px 32px;font-size:32px}.o em{position:static}.o>span{display:inline;padding:0!important}.o .l,.o .r{animation:none}.o .m{background:var(--b);padding:0 6px!important}.o small{display:none}.o:after{content:attr(data-by);display:block;font:500 14px/1.3 "Sofia Sans";margin-top:5px}#solo{padding:8px 16px 40px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style><body><header><b>Feed</b><button data-v="0" class="on">Shared stories</button><button data-v="1">Everything else</button><input id="q" placeholder="Search headlines" aria-label="Search headlines"></header>
+<div id="names"><div id="blk"></div><div id="tr"></div></div><div id="v"><div id="rows"><div id="rib"></div><div id="ls"></div></div><div id="solo"></div></div>
+<script src="data.js"></script><script>
+const F=FEED,$=s=>document.querySelector(s),A=s=>[...document.querySelectorAll(s)],E=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),ago=d=>{const m=Math.max(1,(F.now-d)/60|0);return m<60?m+' min ago':m<1440?(m/60|0)+' hr ago':(m/1440|0)+(m<2880?' day ago':' days ago')};
+F.items.forEach(i=>{i.t=i.t.replace(/^(Opinion \| |Exclusive \| |EXCLUSIVE: )/,'');i.p=i.p.split(' - ')[0]});
+// names shared by several outlets' headlines; the live app would extract these on the server
+const K=['SK Hynix','Voyager 1','Sam Altman','Nvidia','Anthropic','Maradona','Tesla','World Juniors','World Cup','Trump'];
+const S=K.map(k=>{const seen=new Set,re=new RegExp('\\b'+k);return{k,l:F.items.filter(i=>re.test(i.t)&&i.t.length<125&&!seen.has(i.p)&&seen.add(i.p)).sort((a,b)=>b.d-a.d)}}),used=new Set(S.flatMap(s=>s.l));
+let c=3,q='',solo=false;
+function names(){$('#tr').innerHTML=S.map((s,i)=>`<button data-i="${i}">${s.k}<sup>${s.l.length}</sup></button>`).join('')}
+const cv=document.createElement('canvas').getContext('2d');
+function slide(dx=0){const b=A('#tr button'),e=b[c];b.forEach((x,i)=>{x.classList.toggle('on',i==c);x.setAttribute('aria-pressed',i==c)});$('#tr').style.transform=`translateX(${-(e.offsetLeft+e.offsetWidth/2)+dx}px)`;$('#blk').style.width=e.offsetWidth+'px'}
+function rows(){const s=S[c];const f=s.l.length<6?52:s.l.length<8?44:38;document.documentElement.style.setProperty('--f',f+'px');cv.font=`900 ${f}px "Sofia Sans Extra Condensed"`;document.documentElement.style.setProperty('--w',Math.max(150,cv.measureText(s.k).width+f*1.4)+'px');
+ $('#ls').innerHTML=s.l.map((i,n)=>{const p=i.t.indexOf(s.k),z=(i.t.slice(p+s.k.length).match(/^(['’]s|[,:;])/)||[''])[0].length,by=E(i.p)+', '+ago(i.d);return`<a class="o" href="${E(i.u)}" target="_blank" rel="noopener" data-by="${by}"><span class="l" style="animation-delay:${n*35}ms">${E(i.t.slice(0,p))}</span><span class="m">${s.k}${z?`<em>${i.t.substr(p+s.k.length,z)}</em>`:''}<small>${E(i.p)}<br>${ago(i.d)}</small></span><span class="r" style="animation-delay:${n*35}ms">${E(i.t.slice(p+s.k.length+z))}</span></a>`}).join('');$('#v').scrollTop=0}
+function rest(){const L=F.items.filter(i=>(q?(i.t+i.p).toLowerCase().includes(q):!used.has(i))&&!/8-K/.test(i.t)).sort((a,b)=>a.r-b.r).slice(0,80);$('#solo').innerHTML=L.map(i=>`<a href="${E(i.u)}" target="_blank" rel="noopener">${E(i.t)}<small>${E(i.p)}, ${ago(i.d)}</small></a>`).join('')||'<p>No headlines match. Try another word.</p>'}
+function view(){document.body.classList.toggle('s',solo||!!q);A('header button').forEach(b=>b.classList.toggle('on',!q&&+b.dataset.v==+solo));if(solo||q)rest();else slide()}
+const to=n=>{c=Math.max(0,Math.min(S.length-1,n));slide();rows()};
+A('header button').forEach(b=>b.onclick=()=>{solo=!!+b.dataset.v;q=$('#q').value='';view()});$('#q').oninput=e=>{q=e.target.value.toLowerCase().trim();view()};
+let x0=null,mv=0;const nm=$('#names');nm.onpointerdown=e=>{x0=e.clientX;mv=0};onpointermove=e=>{if(x0===null)return;mv=e.clientX-x0;if(Math.abs(mv)>6){$('#tr').style.transition='none';slide(mv)}};
+onpointerup=e=>{if(x0===null)return;x0=null;$('#tr').style.transition='';const b=e.target.closest?.('#tr button');if(Math.abs(mv)>40)to(c-Math.sign(mv)*Math.max(1,Math.round(Math.abs(mv)/420)));else if(b)to(+b.dataset.i);else slide()};
+nm.onclick=e=>{const b=e.target.closest('button');if(b&&!e.detail)to(+b.dataset.i)};
+onkeydown=e=>{if(e.target.id=='q'||solo||q)return;const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();to(c+d)}if(e.key=='/'){e.preventDefault();$('#q').focus()}};
+onresize=()=>slide();Promise.all(['900 38px','700 38px'].map(f=>document.fonts.load(f+' "Sofia Sans Extra Condensed"'))).then(()=>{names();$('#tr').style.transition='none';slide();rows();$('#tr').offsetWidth;$('#tr').style.transition=''});
+</script></body></html>

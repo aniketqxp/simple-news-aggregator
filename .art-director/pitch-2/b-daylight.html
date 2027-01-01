@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Feed: B, Daylight</title>
+<link rel="icon" href="data:,"><link href="https://fonts.googleapis.com/css2?family=Hedvig+Letters+Serif:opsz@12..24&family=Hedvig+Letters+Sans&display=swap" rel="stylesheet">
+<style>
+@property --t{syntax:'<color>';inherits:true;initial-value:#0c1440}@property --m{syntax:'<color>';inherits:true;initial-value:#3b3c8f}@property --g{syntax:'<color>';inherits:true;initial-value:#060818}@property --i{syntax:'<color>';inherits:true;initial-value:#fff}@property --l{syntax:'<color>';inherits:true;initial-value:#ffd76a}@property --s{syntax:'<color>';inherits:true;initial-value:#f3efd8}
+*{box-sizing:border-box;margin:0}
+body{height:100dvh;overflow:hidden;position:relative;color:var(--i);background:linear-gradient(var(--t) 30%,var(--m) 72%);font:400 16px/1.4 "Hedvig Letters Sans",sans-serif;transition:--t .7s,--m .7s,--g .7s,--i .35s,--l .7s,--s .7s}
+button,input{font:inherit;color:inherit;background:none;border:0;text-align:left}button{cursor:pointer}:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
+header{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:22px 40px 0}
+header b{font:400 30px/1 "Hedvig Letters Serif",serif}input{width:230px;padding:8px 2px;border-bottom:1.5px solid currentColor}input::placeholder{color:inherit;opacity:.8}input:focus-visible{outline:0;border-bottom-width:3px}
+#c{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:72px;padding:38px 40px 0;pointer-events:none}#c>*{pointer-events:auto}
+#h a{color:inherit;text-decoration:none;display:block}#h h1{font:400 clamp(32px,4.7vw,70px)/1.04 "Hedvig Letters Serif",serif;letter-spacing:-.022em;text-wrap:balance}#h a:hover h1{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
+#h h1.xl{font-size:clamp(46px,7.6vw,116px);line-height:.98;letter-spacing:-.03em}#h h1.sm{font-size:clamp(28px,3.9vw,58px)}#h p{margin-top:18px;font-size:18px}
+#n{max-height:300px;overflow-y:auto;scrollbar-width:none;mask:linear-gradient(#000 82%,#0000);padding-bottom:50px}
+#n button{display:block;width:100%;padding:0 0 15px;font-size:17px;line-height:1.28;text-wrap:pretty}#n button:hover{text-decoration:underline;text-underline-offset:3px}#n small{display:block;font-size:14px;opacity:.85;margin-top:2px;text-decoration:none}
+.in>*{animation:in .5s cubic-bezier(.2,.8,.2,1) both}@keyframes in{from{opacity:0;transform:translateY(14px)}}
+#w{position:absolute;inset:auto 0 0;height:56%;touch-action:none;cursor:ew-resize;user-select:none}
+#w svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#sun{position:absolute;left:0;top:0;width:148px;height:148px;margin:-74px;border-radius:50%;background:var(--s);color:var(--g);display:grid;place-content:center;text-align:center;box-shadow:0 0 90px 10px color-mix(in srgb,var(--s) 45%,transparent);transition:transform .7s cubic-bezier(.3,.9,.3,1);cursor:grab}
+#sun{padding-bottom:26px}.day #k button:nth-child(-n+4){color:var(--i);opacity:1}#sun b{font:400 38px/1 "Hedvig Letters Serif",serif;white-space:nowrap}#sun small{font-size:13px;margin-top:4px}
+.r path{transition:opacity .3s}.r.off path{opacity:.55}
+circle{fill:var(--l);opacity:.34;transition:opacity .4s,r .3s;cursor:pointer}circle.h{opacity:1;r:4.4px}circle.now{r:9px;opacity:1}.r.off circle{opacity:.06;pointer-events:none}circle:hover{r:8px;opacity:1}
+#k button{position:absolute;left:40px;transform:translateY(-50%);font-size:15px;color:var(--l);white-space:nowrap;padding:3px 0}#k button.on{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}#k button.off{opacity:.62}
+#x span{position:absolute;bottom:9px;transform:translateX(-50%);font-size:13px;color:var(--l);white-space:nowrap}
+#tip{position:absolute;z-index:5;max-width:300px;background:var(--l);color:#1a0f2a;padding:9px 12px;border-radius:6px;font-size:15px;line-height:1.25;pointer-events:none;opacity:0;transform:translate(-50%,-100%)}
+@media(max-width:760px){header{padding:14px 18px 0}input{width:150px}#c{grid-template-columns:1fr;gap:20px;padding:20px 18px 0}#h h1{font-size:32px}#h h1.xl{font-size:46px}#h h1.sm{font-size:28px}#h p{font-size:15px;margin-top:10px}#n{max-height:calc(56dvh - 280px);min-height:90px}#w{height:42%}#k button{left:12px;font-size:13px}#sun{width:104px;height:104px;margin:-52px}#sun b{font-size:27px}#sun small{font-size:12px}#x span:nth-child(even){display:none}}
+@media(prefers-reduced-motion:reduce){*,body{transition:none!important;animation:none!important}}
+</style><body><header><b>Feed</b><input id="q" placeholder="Search the last day" aria-label="Search the last day"></header><div id="c"><div id="h"></div><div id="n"></div></div>
+<div id="w"><div id="sun" tabindex="0" role="slider" aria-label="Hour" aria-valuemin="0" aria-valuemax="23"><b></b><small></small></div><svg></svg><div id="k"></div><div id="x"></div></div><div id="tip"></div>
+<script src="data.js"></script><script>
+const F=FEED,H=24,$=s=>document.querySelector(s),A=s=>[...document.querySelectorAll(s)],E=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const end=Math.ceil(F.now/3600)*3600,st=end-H*3600,at=h=>new Date((st+h*3600)*1e3),hr=h=>at(h).toLocaleTimeString('en-US',{hour:'numeric'}),clock=d=>new Date(d*1e3).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+// sky by clock hour: top, horizon, ground, ink, lights, disc
+const N=['#fbf6ff','#ffd76a','#f3efd8'],P=[[0,'#070c2b','#26357c','#04071a',...N],[4,'#0f1c4d','#6a4f96','#090b28',...N],[5,'#27306f','#d0648a','#140d33',...N],[6,'#453f8c','#f58d7c','#1d1038',...N],[7,'#ffcb96','#ff8a70','#4a1a3f','#3a1230','#fff0c4','#fff6dc'],[8,'#ffdca0','#ffa878','#4b2340','#3a1230','#fff0c4','#fffbe8'],[10,'#7cc6f2','#e4f3e4','#0c4a4f','#062a4a','#fff6c8','#fff0a0'],[12,'#52b2ef','#cdeef0','#0a4d49','#04243f','#fff6c8','#ffe14f'],[14,'#86c7ea','#ffe3a6','#17494a','#062a4a','#fff6c8','#ffd84a'],[16,'#ffb562','#f4647c','#45103a','#3b0d2e','#ffe9b0','#fff1c0'],[17,'#54287c','#f55c68','#260a3a','#fff4ee','#ffd98a','#ffc06b'],[18,'#39247a','#c9508c','#180a35','#fff4ee','#ffd98a','#f8e3cf'],[19,'#221e66','#8d4799','#0e0829',...N],[20,'#141a55','#6343a0','#0a0826',...N],[22,'#0b1140','#363c92','#060820',...N]];
+F.items.forEach(i=>i.t=i.t.replace(/^(Opinion|Exclusive) \| /,''));
+const I=F.items.filter(i=>i.d>=st&&!/8-K/.test(i.t)).map((i,n)=>({...i,n,x:(i.d-st)/3600,h:Math.min(H-1,(i.d-st)/3600|0)})),T=['World','Science','Technology','Soccer','Finance','Business','AI'];
+let topic=null,q='',h=H-1,cur=null;
+const ok=i=>(!topic||i.k==topic)&&(!q||(i.t+i.p).toLowerCase().includes(q)),rnd=n=>{const x=Math.sin(n*127.1)*43758.5;return x-Math.floor(x)};
+let W,Hh,gap,Lx,Rx;const X=x=>Lx+x/H*(Rx-Lx);
+// each ridge is one topic: its height at an hour is how many headlines that topic had
+function land(){W=$('#w').clientWidth;Lx=W<761?86:140;Rx=W-(W<761?14:40);Hh=$('#w').clientHeight;const top=Hh*.36;gap=(Hh-top-34)/6.6;let s='',k='';const Y=[];
+ T.forEach((t,n)=>{const base=top+n*gap,c=[...Array(H)].map((_,x)=>I.filter(i=>i.k==t&&i.h==x).length),sm=c.map((v,i)=>(v*2+(c[i-1]??v)+(c[i+1]??v))/4),pt=[[0,sm[0]],...sm.map((v,i)=>[X(i+.5),v]),[W,sm[H-1]]].map(([x,v])=>[x,base-v*Hh*.0165]);
+ let d=`M0 ${Hh+4}L0 ${pt[0][1]}`;for(let i=1;i<pt.length;i++){const m=(pt[i-1][0]+pt[i][0])/2;d+=`C${m} ${pt[i-1][1]} ${m} ${pt[i][1]} ${pt[i][0]} ${pt[i][1]}`}d+=`L${W} ${Hh+4}z`;
+ const y=x=>{const i=Math.max(1,pt.findIndex(p=>p[0]>=x)),a=pt[i-1],b=pt[i],u=b[0]==a[0]?1:(x-a[0])/(b[0]-a[0]),e=u*u*(3-2*u);return a[1]+(b[1]-a[1])*e};
+ s+=`<g class="r" data-t="${t}"><path d="${d}" style="fill:color-mix(in oklab,var(--g) ${22+n*13}%,var(--m))"/></g>`;Y.push(y);
+ k+=`<button data-t="${t}" style="top:${y(60)+gap*.55}px">${t}</button>`});
+ // dots go on last, kept inside the visible strip of their own ridge so nothing hides them
+ T.forEach((t,n)=>{s+=`<g class="r" data-t="${t}">${I.filter(i=>i.k==t).map(i=>{const x=X(i.x),a=Y[n](x)+7,b=Math.max(a+3,(Y[n+1]?.(x)??Hh-30)-6);return`<circle data-n="${i.n}" cx="${x.toFixed(1)}" cy="${(a+rnd(i.n)*(b-a)).toFixed(1)}" r="2.6"/>`}).join('')}</g>`});
+ $('#w svg').innerHTML=s;$('#k').innerHTML=k;$('#x').innerHTML=[3,6,9,12,15,18,21].map(x=>`<span style="left:${X(x+.5)}px">${hr(x)}</span>`).join('')}
+function paint(){const L=I.filter(i=>i.h==h&&ok(i)).sort((a,b)=>a.r-b.r);if(!L.includes(cur))cur=L.find(i=>i.t.length<90)||L[0];
+ const c=at(h).getHours(),p=P.findLast(p=>p[0]<=c);['--t','--m','--g','--i','--l','--s'].forEach((v,i)=>document.body.style.setProperty(v,p[i+1]));
+ document.body.classList.toggle('day',c>=10&&c<=15);const day=c>=7&&c<=16,u=day?(c-6.5)/10:((c+24-16.5)%24)/14,r=innerWidth<761?52:74;
+ $('#sun').style.transform=`translate(${Math.min(W-r-12,Math.max(r+12,X(h+.5)))}px,${Hh*.18-Math.sin(u*Math.PI)*Hh*.045}px)`;
+ $('#sun b').textContent=hr(h);$('#sun small').textContent=L.length+(L.length==1?' story':' stories');$('#sun').setAttribute('aria-valuenow',h);$('#sun').setAttribute('aria-valuetext',hr(h)+', '+L.length+' stories');
+ $('#h').innerHTML=cur?`<a href="${E(cur.u)}" target="_blank" rel="noopener"><h1 class="${cur.t.length<38?'xl':cur.t.length>80?'sm':''}">${E(cur.t)}</h1><p>${E(cur.p)}, ${clock(cur.d)}</p></a>`:`<h1>Nothing at ${hr(h)}</h1><p>Drag to another hour, or clear the search.</p>`;
+ $('#n').innerHTML=L.filter(i=>i!=cur).map(i=>`<button data-n="${i.n}">${E(i.t)}<small>${E(i.p)}, ${clock(i.d)}</small></button>`).join('');$('#n').scrollTop=0;
+ for(const e of [$('#h'),$('#n')]){e.classList.remove('in');e.offsetWidth;e.classList.add('in')}
+ A('circle').forEach(e=>{const i=I[e.dataset.n];e.classList.toggle('h',i.h==h&&ok(i));e.classList.toggle('now',i==cur);e.style.display=q&&!ok(i)?'none':''});
+ A('.r').forEach(e=>e.classList.toggle('off',!!topic&&e.dataset.t!=topic));A('#k button').forEach(e=>{e.className=topic?(e.dataset.t==topic?'on':'off'):'';e.setAttribute('aria-pressed',e.dataset.t==topic)})}
+const near=()=>{if(I.some(i=>i.h==h&&ok(i)))return;for(let d=1;d<H;d++)for(const x of[h-d,h+d])if(I.some(i=>i.h==x&&ok(i))){h=x;return}};
+const w=$('#w'),go=e=>{const n=Math.max(0,Math.min(H-1,(e.clientX-w.getBoundingClientRect().left-Lx)/(Rx-Lx)*H|0));if(n!=h){h=n;cur=null;paint()}};let drag=0;
+w.onpointerdown=e=>{if(e.target.closest('#k'))return;const o=e.target.closest('circle');if(o){cur=I[o.dataset.n];h=cur.h;return paint()}drag=1;w.setPointerCapture(e.pointerId);go(e)};w.onpointermove=e=>{if(drag)go(e)};w.onpointerup=w.onpointercancel=()=>drag=0;
+w.onmouseover=e=>{const o=e.target.closest?.('circle'),t=$('#tip');if(!o||drag)return t.style.opacity=0;const b=o.getBoundingClientRect();t.textContent=I[o.dataset.n].t;t.style.left=Math.min(innerWidth-160,Math.max(160,b.x+4))+'px';t.style.top=b.y-10+'px';t.style.opacity=1};w.onmouseleave=()=>$('#tip').style.opacity=0;
+$('#k').onclick=e=>{const b=e.target.closest('button');if(b){topic=topic==b.dataset.t?null:b.dataset.t;cur=null;near();paint()}};
+$('#n').onclick=e=>{const b=e.target.closest('button');if(b){cur=I[b.dataset.n];paint()}};
+$('#q').oninput=e=>{q=e.target.value.toLowerCase().trim();cur=null;near();paint()};
+onkeydown=e=>{if(e.target.id=='q')return;const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();h=Math.max(0,Math.min(H-1,h+d));cur=null;paint()}if(e.key=='/'){e.preventDefault();$('#q').focus()}};
+onresize=()=>{land();paint()};land();paint();
+</script></body></html>
