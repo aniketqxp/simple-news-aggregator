@@ -92,3 +92,7 @@ build/
 
 # Private Documentation
 TECHNICAL_DETAILS.md
+
+# This computer only
+.claude/settings.local.json
+node_modules/
