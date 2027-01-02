@@ -222,3 +222,61 @@ def test_multiple_distinct_contexts_sharing_title_route_to_matching_story():
     assert len(out) == 2
     assert out[0]["also_reported_by"] == []
     assert [r["source"] for r in out[1]["also_reported_by"]] == ["Fixture Times"]
+
+
+# 8. Date parsing robustness: extreme timezone-aware dates and malformed text fail closed
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "0001-01-01T00:00:00+05:00",
+        "9999-12-31T23:59:59-05:00",
+        "Fri, 31 Dec 9999 23:59:59 -0500",
+        "not a real date at all",
+        "Yesterday around noon",
+        "2026-13-45T99:00:00Z",
+        "",
+    ],
+)
+def test_parse_pub_date_fails_closed_on_malformed_or_extreme_dates(raw: str):
+    assert ns._parse_pub_date(raw) is None
+
+
+def test_parse_pub_date_handles_valid_timezone_aware_dates():
+    dt = ns._parse_pub_date("Mon, 05 Jan 2026 10:30:00 +0200")
+    assert dt is not None
+    assert dt.year == 2026 and dt.month == 1 and dt.day == 5
+    assert dt.hour == 8 and dt.minute == 30 and dt.utcoffset().total_seconds() == 0
+
+    dt_iso = ns._parse_pub_date("2026-01-05T10:30:00-05:00")
+    assert dt_iso is not None
+    assert dt_iso.hour == 15 and dt_iso.minute == 30 and dt_iso.utcoffset().total_seconds() == 0
+
+
+# 9. Placeholder boilerplate variants never serve as snippet corroboration
+@pytest.mark.parametrize(
+    "snippet_a,snippet_b",
+    [
+        ("Click to read the full story.", "click to read the full story"),
+        ("  CLICK   to read, the full story!!  ", "Click to read the full story..."),
+        ("Click to read the full story —", "Click to read the full story."),
+    ],
+)
+def test_placeholder_snippet_variants_never_corroborate(snippet_a: str, snippet_b: str):
+    out = _dedup([
+        _item(
+            "Harbor Transit opens electric bus depot - Example Ledger",
+            "https://ledger.example/a",
+            "Example Ledger",
+            "Mon, 05 Jan 2026 08:00:00 GMT",
+            snippet_a,
+        ),
+        _item(
+            "Harbor Transit opens electric bus depot - Sample Wire",
+            "https://wire.example/b",
+            "Sample Wire",
+            "Mon, 05 Jan 2026 09:00:00 GMT",
+            snippet_b,
+        ),
+    ])
+    assert len(out) == 2
+
