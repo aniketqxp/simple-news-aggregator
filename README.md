@@ -8,9 +8,9 @@
 
 Feed is a news aggregation application that fetches RSS feeds, deduplicates stories while preserving publisher attribution, and renders a text-first interface with bounded per-process concurrency and explicit overload recovery.
 
-![Current text-first UI captured from offline synthetic sample mode](./news-demo/no-image-desktop.png)
+![Approved v2 static exhibit captured from synthetic data](./news-demo/static-v2-desktop.png)
 
-*Current text-first UI rendered from offline sample mode with synthetic stories and no publisher images or third-party article content ([mobile capture](news-demo/no-image-mobile.png), [no-image notes](news-demo/NO-IMAGE.md)).*
+*Current approved v2 exhibit live at [news.aniketshinde.dev](https://news.aniketshinde.dev) (synthetic data, text-first cards, no publisher images or third-party article content; [simulated 503 busy/retry state](news-demo/static-v2-desktop-busy.png), [mobile capture](news-demo/no-image-mobile.png), [no-image notes](news-demo/NO-IMAGE.md)).*
 
 ## System Architecture
 

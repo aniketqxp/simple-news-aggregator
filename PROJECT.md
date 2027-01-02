@@ -16,7 +16,7 @@ Collects Google News stories, resolves their links, groups duplicates and shows 
 
 ## Decisions
 
-- 2026-12-31: `news-demo/static-candidate-v2/` is the newest static demo, waiting for the owner's approval to publish. `static-candidate/` is the approved one before it.
+- 2026-12-31: Owner approved and deployed `news-demo/static-candidate-v2/` (bounded-request/busy-retry exhibit) to `https://news.aniketshinde.dev` (alias `dpl_HAq2KxWYDF1xLzBCz3dMhqUNPb5K`); all 7 deployed file SHA-1 digests match the staged tree. `static-candidate/` is the prior approved release.
 - 2026-12-31: Cards show text first and no publisher images.
 
 ## Tried, not kept
