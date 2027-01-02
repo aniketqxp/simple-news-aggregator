@@ -37,11 +37,8 @@ BANNER = ('<div class="sample-banner" role="note"><strong>Sample mode</strong> Â
 
 
 def sample_page() -> str:
-    """The real index.html with CDN tags removed and sample labels added."""
+    """The real index.html with sample banner and synthetic labels added."""
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-    html = re.sub(r"<link[^>]+fonts\.(googleapis|gstatic)\.com[^>]*>", "", html)
-    html = re.sub(r'<script src="https://cdn\.tailwindcss\.com"></script>', "", html)
-    html = re.sub(r"<script>\s*tailwind\.config.*?</script>", "", html, flags=re.S)
     html = html.replace("</head>", '<link rel="stylesheet" href="sample.css">\n</head>')
     html = re.sub(r"(<body[^>]*>)", r"\1\n" + BANNER, html)
     html = html.replace("Real-time extraction", "Synthetic sample data")
