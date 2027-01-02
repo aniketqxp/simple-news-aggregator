@@ -3,7 +3,9 @@ import threading
 import time
 import unicodedata
 import urllib.parse
-from typing import Optional, List, Dict, Tuple
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from typing import Optional, List, Dict, Tuple, Set
 from collections import OrderedDict
 from urllib.parse import urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 from bs4 import BeautifulSoup
@@ -176,31 +178,131 @@ def normalize_title(title: str, source: str = "") -> str:
     text = re.sub(r"\s+", " ", text).strip()
     return "" if text == "untitled story" else text
 
+_MAX_TITLE_MATCH_DELTA = timedelta(hours=48)
+_MIN_TITLE_TOKENS = 3
+_MIN_TITLE_LENGTH = 15
+_MIN_SNIPPET_TOKENS = 2
+_MIN_SNIPPET_JACCARD = 0.25
+_PLACEHOLDER_SNIPPET = "Click to read the full story."
+
+_GENERIC_TITLE_TOKENS = frozenset({
+    "alert", "analysis", "announcement", "annual", "breaking", "brief",
+    "briefing", "correction", "daily", "digest", "editorial", "evening",
+    "faq", "guide", "headlines", "latest", "live", "market", "markets",
+    "minutes", "monthly", "morning", "news", "notice", "opinion", "photo",
+    "photos", "podcast", "press", "quarterly", "recap", "release", "report",
+    "reports", "results", "review", "roundup", "schedule", "scores", "stories",
+    "summary", "thread", "today", "tonight", "top", "traffic", "up", "update",
+    "updates", "video", "watch", "weather", "weekly", "wrap",
+})
+
+_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "been", "before", "but", "by",
+    "can", "could", "for", "from", "had", "has", "have", "in", "into", "is",
+    "it", "its", "may", "might", "more", "no", "not", "of", "on", "or", "over",
+    "said", "says", "that", "the", "this", "to", "was", "were", "will", "with",
+})
+
+
+def _parse_pub_date(raw: str) -> Optional[datetime]:
+    """Parse RFC 2822 or ISO 8601 pubDate into a UTC-aware datetime, or None."""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        dt = parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _is_specific_title(norm_title: str) -> bool:
+    """True only when a normalized headline is long and non-generic enough to corroborate."""
+    tokens = norm_title.split()
+    if len(tokens) < _MIN_TITLE_TOKENS or len(norm_title) < _MIN_TITLE_LENGTH:
+        return False
+    return any(tok not in _GENERIC_TITLE_TOKENS for tok in tokens)
+
+
+def _meaningful_snippet_tokens(snippet: str) -> Set[str]:
+    """Return normalized content tokens from a non-placeholder snippet."""
+    text = (snippet or "").strip()
+    if not text or text == _PLACEHOLDER_SNIPPET:
+        return set()
+    norm = unicodedata.normalize("NFKC", text).casefold()
+    norm = "".join(" " if unicodedata.category(c).startswith("P") else c for c in norm)
+    return {
+        tok for tok in norm.split()
+        if len(tok) >= 3 and tok not in _STOPWORDS
+    }
+
+
+def _can_merge_by_title(kept: Dict, candidate: Dict, norm_title: str) -> bool:
+    """
+    Conservative title-only match: requires a specific non-generic headline,
+    both items dated within 48 hours, and corroborated snippet context.
+    When evidence is missing or conflicting, prefer keeping distinct cards.
+    """
+    if not _is_specific_title(norm_title):
+        return False
+
+    dt_kept = _parse_pub_date(kept.get("pubDate", ""))
+    dt_cand = _parse_pub_date(candidate.get("pubDate", ""))
+    if dt_kept is None or dt_cand is None:
+        return False
+    if abs(dt_kept - dt_cand) > _MAX_TITLE_MATCH_DELTA:
+        return False
+
+    tok_kept = _meaningful_snippet_tokens(kept.get("snippet", ""))
+    tok_cand = _meaningful_snippet_tokens(candidate.get("snippet", ""))
+    if len(tok_kept) < _MIN_SNIPPET_TOKENS or len(tok_cand) < _MIN_SNIPPET_TOKENS:
+        return False
+
+    union = tok_kept | tok_cand
+    return (len(tok_kept & tok_cand) / len(union)) >= _MIN_SNIPPET_JACCARD
+
+
 class _Deduper:
-    """Keeps the first item per URL/title and records attribution of the rest."""
+    """
+    Always merges canonical URL duplicates. For identical normalized titles
+    with distinct URLs, merges only when corroborated by specific headline,
+    nearby publication dates, and overlapping snippet context.
+    """
 
     def __init__(self) -> None:
         self.items: List[Dict] = []
-        self._seen: Dict[Tuple[str, str], Dict] = {}
+        self._by_url: Dict[str, Dict] = {}
+        self._by_title: Dict[str, List[Dict]] = {}
 
     def add(self, item: Dict) -> None:
-        keys = [
-            key for key in (
-                ("url", normalize_url(item["link"])),
-                ("title", normalize_title(item["title"], item["source"])),
-            ) if key[1]
-        ]
-        kept = next((self._seen[k] for k in keys if k in self._seen), None)
+        url_key = normalize_url(item["link"])
+        title_key = normalize_title(item["title"], item["source"])
+
+        kept = self._by_url.get(url_key) if url_key else None
+        if kept is None and title_key:
+            for existing in self._by_title.get(title_key, ()):
+                if _can_merge_by_title(existing, item, title_key):
+                    kept = existing
+                    break
+
         if kept is None:
             kept = item
             self.items.append(item)
+            if title_key:
+                self._by_title.setdefault(title_key, []).append(kept)
         else:
             own = {f: item[f] for f in ("source", "link", "pubDate")}
             for entry in [own, *item["also_reported_by"]]:
                 if entry not in kept["also_reported_by"]:
                     kept["also_reported_by"].append(entry)
-        for key in keys:
-            self._seen.setdefault(key, kept)
+
+        if url_key:
+            self._by_url.setdefault(url_key, kept)
 
 # ---------------------------------------------------------------------------
 # Per-Item Processing
