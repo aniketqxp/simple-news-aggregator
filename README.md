@@ -82,7 +82,7 @@ Open `http://127.0.0.1:8765`. To regenerate its data, run `python -m tools.repla
 
 ## Limitations
 
-*   The main app page still loads Tailwind and fonts from public CDNs. Only the offline demo is self-contained.
+*   The main app page (`static/index.html`) uses checked-in local CSS (`static/css/utilities.css` and `static/css/styles.css`) and system fonts, with no Tailwind CDN or Google Fonts requests.
 *   Outbound RSS and optional article fetches use `src/services/safe_fetch.py`: scheme/port/host allowlist, a public-IP check on every resolved address, a connection pinned to those validated addresses (so DNS is not resolved a second time), TLS verification and `Host` bound to the URL hostname, per-hop redirect revalidation, a fetch deadline, and a streaming byte cap. It connects directly and ignores proxy environment variables; hosts that can only reach the internet through a proxy get no results. Compressed responses sent despite `Accept-Encoding: identity` are refused.
 *   Google News URL decoding (`ENABLE_GNEWS_DECODER`) and publisher HTML fetching (`ENABLE_PUBLISHER_FETCH`) are **disabled by default** (fail-closed). `googlenewsdecoder` v0.1.2 does its own HTTP with no timeout or body cap and is not covered by the pinned transport.
 *   Reworded copies of a story stay separate unless their URLs match; unrelated stories with identical headlines are merged.

@@ -58,8 +58,6 @@ try {
     return result.result.value;
   };
   await send('Page.enable'); await send('Network.enable'); await send('Runtime.enable');
-  // The page configures the blocked Tailwind CDN script; supply its config holder offline.
-  await send('Page.addScriptToEvaluateOnNewDocument', {source: 'window.tailwind = {config: {}};'});
   await send('Fetch.enable', {patterns: [{urlPattern: '*'}]});
   await until(async () => fetch(base + '/health').then(r => r.ok).catch(() => false), 'API startup');
   // Five distinct requests occupy real service admission slots until explicitly released.
