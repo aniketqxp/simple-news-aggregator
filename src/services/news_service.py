@@ -183,7 +183,7 @@ _MIN_TITLE_TOKENS = 3
 _MIN_TITLE_LENGTH = 15
 _MIN_SNIPPET_TOKENS = 2
 _MIN_SNIPPET_JACCARD = 0.25
-_PLACEHOLDER_SNIPPET = "Click to read the full story."
+_PLACEHOLDER_SNIPPET_PREFIX = "click to read the full story"
 
 _GENERIC_TITLE_TOKENS = frozenset({
     "alert", "analysis", "announcement", "annual", "breaking", "brief",
@@ -205,20 +205,26 @@ _STOPWORDS = frozenset({
 
 
 def _parse_pub_date(raw: str) -> Optional[datetime]:
-    """Parse RFC 2822 or ISO 8601 pubDate into a UTC-aware datetime, or None."""
+    """Parse RFC 2822 or ISO 8601 pubDate into a UTC-aware datetime, or None.
+
+    Fails closed on malformed text or unrepresentable timezone conversions.
+    """
     text = (raw or "").strip()
     if not text:
         return None
     try:
         dt = parsedate_to_datetime(text)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         try:
             dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        except ValueError:
+        except (TypeError, ValueError, OverflowError):
             return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+    try:
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _is_specific_title(norm_title: str) -> bool:
@@ -232,12 +238,15 @@ def _is_specific_title(norm_title: str) -> bool:
 def _meaningful_snippet_tokens(snippet: str) -> Set[str]:
     """Return normalized content tokens from a non-placeholder snippet."""
     text = (snippet or "").strip()
-    if not text or text == _PLACEHOLDER_SNIPPET:
+    if not text:
         return set()
     norm = unicodedata.normalize("NFKC", text).casefold()
     norm = "".join(" " if unicodedata.category(c).startswith("P") else c for c in norm)
+    collapsed = " ".join(norm.split())
+    if not collapsed or collapsed == _PLACEHOLDER_SNIPPET_PREFIX:
+        return set()
     return {
-        tok for tok in norm.split()
+        tok for tok in collapsed.split()
         if len(tok) >= 3 and tok not in _STOPWORDS
     }
 
