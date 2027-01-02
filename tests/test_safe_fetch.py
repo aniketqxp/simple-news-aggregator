@@ -317,7 +317,7 @@ def test_news_service_disables_decoder_and_publisher_fetch_by_default():
     get.assert_not_called()
 
 
-def test_news_service_rss_fetch_returns_empty_on_oversize_or_refused():
+def test_news_service_rss_fetch_raises_on_oversize_or_refused():
     oversize_resp = FakeResponse(
         200,
         headers={"Content-Type": "application/rss+xml", "Content-Length": str(ns.MAX_RSS_BYTES + 1)},
@@ -325,5 +325,6 @@ def test_news_service_rss_fetch_returns_empty_on_oversize_or_refused():
     )
     with mock.patch.object(sf, "resolve_host", return_value=PUBLIC_IP), \
          mock.patch.object(sf, "pinned_get", return_value=oversize_resp):
-        assert ns.fetch_news_results("synthetic") == []
+        with pytest.raises(ns.NewsUpstreamError):
+            ns.fetch_news_results("synthetic")
     assert oversize_resp.closed is True
