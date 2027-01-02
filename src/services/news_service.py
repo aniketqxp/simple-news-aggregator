@@ -3,6 +3,7 @@ import threading
 import time
 import unicodedata
 import urllib.parse
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Optional, List, Dict, Tuple, Set
@@ -396,14 +397,39 @@ _request_slots = threading.BoundedSemaphore(20)
 
 
 class NewsServiceBusy(Exception):
-    """A caller or distinct operation could not be admitted."""
+    """A caller or distinct operation could not be admitted or waited too long."""
+
+
+class NewsUpstreamError(Exception):
+    """The upstream RSS fetch failed or returned a malformed feed."""
+
+
+def _normalize_query(query: str) -> str:
+    """Collapse surrounding and repeated whitespace."""
+    return " ".join(query.split())
+
+
+def _parse_rss_feed(content: bytes) -> BeautifulSoup:
+    """Validate that content is well-formed RSS XML with a channel element."""
+    if not content or not content.strip():
+        raise NewsUpstreamError("Upstream returned an empty RSS response.")
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError as e:
+        raise NewsUpstreamError(f"Malformed RSS XML: {e}") from e
+    if root.tag != "rss" or root.find("channel") is None:
+        raise NewsUpstreamError("Upstream response is not a valid RSS channel.")
+    return BeautifulSoup(content, "xml")
 
 
 def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
     """Share concurrent identical requests and bound admitted work per process."""
+    normalized_query = _normalize_query(query)
+    if not normalized_query:
+        raise ValueError("Search query must not be blank.")
     if not _request_slots.acquire(blocking=False):
         raise NewsServiceBusy()
-    key = (query, limit)
+    key = (normalized_query, limit)
     try:
         with _inflight_lock:
             future = _inflight.get(key)
@@ -417,9 +443,9 @@ def fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
             try:
                 return copy.deepcopy(future.result(timeout=FEED_FETCH_DEADLINE_SECONDS))
             except concurrent.futures.TimeoutError:
-                return []
+                raise NewsServiceBusy() from None
         try:
-            result = _fetch_news_results(query, limit)
+            result = _fetch_news_results(normalized_query, limit)
             owner_result = copy.deepcopy(result)
             future.set_result(result)
             return owner_result
@@ -458,9 +484,9 @@ def _fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
         )
     except Exception as e:
         logger.error(f"RSS fetch failed: {e}")
-        return []
+        raise NewsUpstreamError(f"RSS fetch failed: {e}") from e
 
-    soup = BeautifulSoup(response.content, "xml")
+    soup = _parse_rss_feed(response.content)
 
     # Dedup the raw feed first, so the limit counts unique stories
     feed = _Deduper()
@@ -477,6 +503,8 @@ def _fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
             if len(results.items) >= limit or time.monotonic() >= feed_deadline:
                 break
             results.add(process_news_item(entry, deadline=feed_deadline))
+        if pending and not results.items and time.monotonic() >= feed_deadline:
+            raise NewsServiceBusy()
         return results.items
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
@@ -489,4 +517,6 @@ def _fetch_news_results(query: str, limit: int = 15) -> List[Dict]:
             for item in executor.map(lambda entry: process_news_item(entry, deadline=feed_deadline), batch):
                 results.add(item)
 
+    if pending and not results.items and time.monotonic() >= feed_deadline:
+        raise NewsServiceBusy()
     return results.items
